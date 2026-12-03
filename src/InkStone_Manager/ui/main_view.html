@@ -1,0 +1,2492 @@
+<!DOCTYPE html>
+<html lang="zh" :class="{ 'dark': isDarkMode }">
+<head>
+  <meta charset="UTF-8">
+  <title>青砚集</title>
+  <script src="js/vue.min.js"></script>
+  <script src="js/Sortable.min.js"></script>
+  <script src="js/vuedraggable.umd.min.js"></script>
+  
+  <style>
+    :root {
+      --bg-main: #f4f5f7; --bg-content: #ffffff; --bg-header: #ffffff; --bg-menu: #ffffff; --bg-modal: #ffffff; --bg-overlay: rgba(0,0,0,0.4);
+      --border-color: #e0e0e0; --text-primary: #333333; --text-secondary: #777777;
+      --accent-color: #0078d4; --accent-light: #e7f3fe; --hover-bg: #f0f0f0;
+      --danger-color: #d9534f; --danger-light: #fdf5f5; --shadow-color: rgba(0,0,0,0.1); --icoborder-color: #dddddd; --icoback-color: #f5f5f5;
+    }
+    :root.dark {
+      --bg-main: #252525; --bg-content: #3c3c3c; --bg-header: #3c3c3c; --bg-menu: #424242; --bg-modal: #3c3c3c; --bg-overlay: rgba(0,0,0,0.6);
+      --border-color: #111111; --text-primary: #e0e0e0; --text-secondary: #9e9e9e;
+      --accent-color: #449dff; --accent-light: #3a5370; --hover-bg: #505050;
+      --danger-color: #ff6666; --danger-light: #5e3c3c; --shadow-color: rgba(0,0,0,0.4); --icoborder-color: #111111; --icoback-color: #4a4a4a;
+    }
+    html, body {
+      font-family: "Noto Sans SC", sans-serif, "PingFang SC", "Microsoft YaHei";
+      font-size: 14px; margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background-color: var(--bg-main); color: var(--text-primary);
+      -webkit-user-select: none; user-select: none; 
+    }
+    .theme-transition-active * { transition: background-color 0.2s, color 0.2s, border-color 0.2s; }
+    [v-cloak] { display: none; }
+    #app { display: flex; flex-direction: column; height: 100%; }
+
+    /* ---布局核心修改--- */
+    .main-body {
+      display: flex; /* <-- 使用 Flexbox 布局 */
+      flex-direction: row;
+      flex-grow: 1; overflow: hidden; position: relative;
+    }
+    .main-body.initializing * { transition: none !important; }
+
+    .main-container {
+      display: flex;
+      flex-direction: column;
+      flex-grow: 1;
+      height: 100%;
+      transition: padding-left 0.25s ease, padding-right 0.25s ease;
+      overflow: hidden; /* <-- 添加：防止其内容 (box-list) 溢出 */
+    }
+    .vertical-tab-bar {
+      width: 42px; background-color: var(--bg-content); 
+      display: flex; flex-direction: column; align-items: center; padding-top: 6px;
+      flex-shrink: 0; z-index: 500;
+      transition: transform 0.25s ease;
+    }
+
+    /* ---位置控制--- */
+    .sidebar-left .main-container  { order: 2; }
+    .sidebar-left .vertical-tab-bar { order: 1; border-right: 1px solid var(--border-color); }
+    .sidebar-left .tab-item-vertical .tab-name-tooltip { left: 110%; right: auto; }
+    
+    .sidebar-right .main-container { order: 1; }
+    .sidebar-right .vertical-tab-bar { order: 2; border-left: 1px solid var(--border-color); }
+    .sidebar-right .tab-item-vertical .tab-name-tooltip { right: 110%; left: auto; }
+
+    /* ---自动隐藏逻辑 (左侧)--- */
+    .sidebar-left.autohide-enabled .vertical-tab-bar {
+      position: absolute; height: 100%; left: 0;
+      box-shadow: 2px 0 5px var(--shadow-color);
+      transform: translateX(calc(-100% + 5px));
+    }
+    .sidebar-left.autohide-enabled .vertical-tab-bar.is-visible { transform: translateX(0); }
+    .sidebar-left.autohide-enabled .main-container { padding-left: 5px; }
+
+    /* ---自动隐藏逻辑 (右侧)--- */
+    .sidebar-right.autohide-enabled .vertical-tab-bar {
+      position: absolute; height: 100%; right: 0;
+      box-shadow: -2px 0 5px var(--shadow-color);
+      transform: translateX(calc(100% - 5px));
+    }
+    .sidebar-right.autohide-enabled .vertical-tab-bar.is-visible { transform: translateX(0); }
+    .sidebar-right.autohide-enabled .main-container { padding-right: 5px; }
+    
+    .dark.autohide-enabled .vertical-tab-bar { box-shadow: 2px 0 8px rgba(0,0,0,0.3); }
+
+    /* ---通用UI元素样式--- */
+    .header {
+      padding: 8px 8px 8px 16px; display: flex; justify-content: space-between; align-items: center;
+      background-color: var(--bg-header); border-bottom: 1px solid var(--border-color); flex-shrink: 0;
+      width: 100%; box-sizing: border-box;
+    }
+    .box-list { flex-grow: 1; overflow-y: auto; overflow-x: hidden; padding: 4px; }
+    .box-list::-webkit-scrollbar { display: none; }
+    .header h4 { margin: 0; font-weight: bold; font-size: 16px; }
+    .header h4 span { color: var(--accent-color) }
+    .tab-list-vertical { width: 100%; }
+    .tab-item-vertical {
+      width: 38px; height: 38px; margin: 4px 2px; border-radius: 6px; line-height: 38px;
+      display: flex; justify-content: center; align-items: center;
+      font-size: 20px; cursor: pointer; transition: background-color 0.2s, color 0.2s;
+      position: relative;
+    }
+    .tab-item-vertical:hover { background-color: var(--hover-bg); }
+    .tab-item-vertical.active { background-color: var(--accent-color); color: white; }
+    .tab-item-vertical .tab-name-tooltip {
+      visibility: hidden; opacity: 0; position: absolute; top: 50%; transform: translateY(-50%);
+      background-color: #333; color: white; padding: 4px 8px; border-radius: 4px; font-size: 15px;
+      white-space: nowrap; z-index: 100; transition: opacity 0.2s;
+    }
+    .tab-item-vertical:hover .tab-name-tooltip { visibility: visible; opacity: 1; }
+    .add-tab-btn {
+      display: flex;
+      color: var(--text-secondary);
+      margin: 0px 2px;
+      font-size: 26px;  /* 稍微增大加号，使其视觉上更突出 */
+      line-height: 0px;   /* 关键：移除字符自身的行高影响 */
+    }
+    .tab-bar-pinner {
+      margin-top: auto; width: 36px; height: 36px; margin-bottom: 8px; border-radius: 6px;
+      display: flex; justify-content: center; align-items: center;
+      cursor: pointer; color: var(--text-secondary);
+    }
+    .tab-bar-pinner:hover { background-color: var(--hover-bg); color: var(--text-primary); }
+    .header-menu { position: relative; }
+    .menu-button { padding: 4px; border: none; background: transparent; cursor: pointer; border-radius: 4px; line-height: 0; color: var(--text-primary); }
+    .menu-button:hover { background-color: var(--hover-bg); }
+    .popup-menu {
+      position: absolute; top: 100%; right: 0; margin-top: 5px; background-color: var(--bg-menu);
+      border: 1px solid var(--border-color); border-radius: 6px; box-shadow: 0 4px 12px var(--shadow-color);
+      z-index: 1000; overflow: hidden; min-width: 180px;
+    }
+    .popup-menu-item {
+      padding: 10px 15px; display: block; width: 100%; text-align: left;
+      border: none; background: none; cursor: pointer; color: var(--text-primary);
+    }
+    .popup-menu-item:hover { background-color: var(--hover-bg); }
+    .popup-menu-divider { height: 1px; background-color: var(--border-color); margin: 4px 0; }
+    .box-list-item {
+        padding-bottom: 4px; /* <--- 核心修改：用内边距制造间距 */
+    }
+    .box-list-item:last-child {
+        padding-bottom: 0; /* <--- 最后一个元素不需要底部间距 */
+    }
+    .box-list-item-inner {
+        border-radius: 6px; 
+        background-color: var(--bg-content); 
+        border: 1px solid var(--border-color);
+        transition: background-color 0.2s, border-color 0.2s;
+        overflow: hidden; /* <--- 确保内部元素的圆角正确 */
+    }
+    .box-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px;
+      cursor: pointer;
+      transition: background-color 0.2s;
+      border-radius: 5px;
+      max-height: 32px; /* <-- 新增此行 */
+    }
+    .box-name-container {
+      flex-grow: 1; /* 占据剩余空间 */
+      display: flex; /* 使用 flex 布局 */
+      flex-direction: column; /* 让主副标题垂直排列 */
+      justify-content: center; /* 垂直居中（如果需要） */
+      overflow: hidden; /* 隐藏容器本身的溢出 */
+      min-width: 0;
+      /* 可以设置一个最大高度来大致限制，但更精细的控制在子元素上 */
+      /* max-height: 32px; /* 大约两行的高度，需要微调 */
+    }
+    
+    .box-title,
+    .box-subtitle {
+      display: block;
+      /* width: 100%; <-- 移除：让 flex 容器决定宽度 */
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: clip;
+      line-height: 1.3; /* 或您调整后的值 */
+      /* 可以考虑添加 max-width 以防万一，但 min-width: 0 应该足够 */
+      /* max-width: 100%; */
+    }
+    
+    .box-title {
+      /* 主标题样式 (类似原来的 .box-name) */
+      font-weight: 500;
+      font-size: 15px; /* 可以保持原样或略微减小 */
+    }
+    
+    .box-subtitle {
+      /* 副标题样式 */
+      font-size: 11px; /* 显著减小字体 */
+      color: var(--text-secondary); /* 使用次要文本颜色 */
+      margin-top: -1px; /* 减少与主标题的间距，根据需要调整 */
+    }
+    .box-header:hover { background-color: var(--accent-light); }
+    .box-icon { width: 32px; height: 32px; flex-shrink: 0; object-fit: contain; border-radius: 6px; }
+    .box-name {
+      flex-grow: 1;
+      font-weight: 500;
+      font-size: 15px;
+      word-break: break-all; /* <-- 新增此行 */
+    }
+    .expander-icon { font-size: 13px; transition: transform 0.2s; transform-origin: center; color: var(--text-primary); }
+    .expander-icon.expanded { transform: rotate(-90deg); }
+    .box-content { padding: 10px; border-top: 1px solid var(--border-color); }
+    .icons-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+    /* 1. 修改 .icon-item 样式 */
+    .icon-item {
+      width: 32px; /* <-- 核心修改：使用固定的 width，而不是 min-width */
+      padding: 4px; 
+      border: 1px solid var(--icoborder-color);
+      background-color: var(--icoback-color);
+      border-radius: 4px; 
+      cursor: pointer; 
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 3px; /* <-- 略微减小间距 */
+      margin: 0px;
+      transition: background-color 0.8s ease-out, border-color 0.8s ease-out, box-shadow 0.8s ease-out;
+    }
+
+    /* 2. .icon-image-wrapper 样式 */
+    .icon-image-wrapper {
+      width: 32px;
+      height: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    
+    /* 3. 修改 .icon-label 样式 */
+    .icon-label {
+      font-size: 9px; /* <-- 核心修改：缩小字体 */
+      color: var(--text-secondary);
+      width: 40px; /* <-- 核心修改：设置一个固定的宽度，确保换行表现一致 */
+      white-space: nowrap;
+      overflow: hidden;
+      /* 将 ellipsis 改为 clip */
+      text-overflow: clip; /* clip 表示直接截断，不显示省略号 */
+      text-align: center;
+    }
+    /* 修改：自定义名称的微高亮样式 */
+    .icon-label.is-custom-name {
+      color: #2b4b6b; /* 浅色模式：低调的墨蓝色 */
+      width: 40px;
+    }
+    :root.dark .icon-label.is-custom-name {
+      color: #8da9c4; /* 深色模式：对应的柔和灰蓝色 */
+      width: 40px;
+    }
+    .icon-item:hover { 
+      border-color: var(--accent-color); 
+      background-color: var(--accent-light); 
+      transition: background-color 0.2s, border-color 0.2s; /* 悬停响应依然保持迅速 */
+    }
+    
+    .icon-item img { max-width: 100%; max-height: 100%; }
+    .loading-indicator, .no-content { color: var(--text-secondary); padding: 10px; text-align: center; }
+    .ghost { opacity: 0.5; background: #c8ebfb; }
+    .context-menu {
+      position: fixed; z-index: 3000; min-width: 120px;
+      background-color: var(--bg-menu); color: var(--text-primary);
+      border: 1px solid var(--border-color); border-radius: 6px;
+      box-shadow: 0 5px 15px var(--shadow-color);
+      padding: 5px 0;
+    }
+    .context-menu-item { padding: 9px 15px; display: flex; align-items: center; cursor: pointer; font-size: 13px; position: relative; }
+    .context-menu-item:hover { background-color: var(--hover-bg); }
+    .context-menu-item.danger:hover { background-color: var(--danger-light); color: var(--danger-color); }
+    .context-menu-divider { height: 1px; background-color: var(--border-color); margin: 5px 0; }
+    .context-menu-item .submenu-arrow { margin-left: auto; font-size: 10px; transform: scaleX(0.8); }
+    .submenu {
+      position: absolute; top: -6px;
+      min-width: 120px; background-color: var(--bg-menu); color: var(--text-primary);
+      border: 1px solid var(--border-color); border-radius: 6px;
+      box-shadow: 0 5px 15px var(--shadow-color); padding: 5px 0;
+    }
+    .submenu.on-left { left: auto; right: 100%; }
+    .submenu.on-right { left: 100%; right: auto; }
+    .modal-overlay {
+      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      background-color: var(--bg-overlay);
+      display: flex; align-items: center; justify-content: center; z-index: 5000;
+    }
+    .modal-content {
+      background-color: var(--bg-modal); color: var(--text-primary);
+      padding: 25px; border-radius: 8px; width: 90%; max-width: 400px;
+      box-shadow: 0 10px 30px var(--shadow-color);
+    }
+    .modal-header { font-size: 18px; font-weight: 600; margin-bottom: 15px; }
+    .modal-body p { margin: 0 0 20px 0; line-height: 1.6; color: var(--text-secondary); }
+    .modal-body .form-group { margin-bottom: 12px; }
+    .modal-body label { display: block; margin-bottom: 5px; font-size: 13px; font-weight: 500; }
+    .modal-body input[type="text"] {
+      width: 100%; padding: 10px; box-sizing: border-box;
+      border-radius: 5px; border: 1px solid var(--border-color);
+      background-color: var(--bg-main); color: var(--text-primary); font-size: 14px;
+    }
+    .modal-footer { margin-top: 25px; display: flex; justify-content: flex-end; gap: 10px; }
+    .modal-btn {
+      padding: 8px 18px; border-radius: 5px; border: 1px solid var(--border-color);
+      cursor: pointer; font-weight: 500; transition: background-color 0.2s, color 0.2s, border-color 0.2s;
+    }
+    .modal-btn.secondary { background-color: transparent; color: var(--text-secondary); }
+    .modal-btn.secondary:hover { background-color: var(--hover-bg); border-color: var(--hover-bg); color: var(--text-primary); }
+    .modal-btn.primary { background-color: var(--accent-color); color: white; border-color: var(--accent-color); }
+    .modal-btn.primary:hover { opacity: 0.9; }
+    .modal-btn.danger { background-color: var(--danger-color); color: white; border-color: var(--danger-color); }
+    .modal-btn.danger:hover { opacity: 0.9; }
+    .emoji-picker {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(32px, 1fr));
+      gap: 8px; margin-top: 15px; padding-top: 10px; border-top: 1px solid var(--border-color);
+    }
+    .emoji-item {
+      cursor: pointer; padding: 4px; text-align: center; border-radius: 6px;
+      font-size: 22px; transition: transform 0.1s, background-color 0.2s;
+    }
+    .emoji-item:hover { background-color: var(--hover-bg); transform: scale(1.1); }
+    .emoji-item.selected { background-color: var(--accent-color); color: white; }
+    .toolbar-container {
+      margin-top: 6px; padding-top: 4px; border-top: 1px solid var(--border-color);
+    }
+    .toolbar-container:first-child { margin-top: 0; padding-top: 0; border-top: none; }
+    .toolbar-header { color: var(--text-secondary); font-size: 13px; font-weight: 500; margin-bottom: 5px; }
+    .autohide-enabled .tab-bar-pinner {
+      /* 使用 transform 将按钮向上移动。
+        您可以修改 -8px 这个值来精确调整位置。
+        - 负值越大，向上移动得越多 (例如 -10px)。
+        - 负值越小，向上移动得越少 (例如 -5px)。
+      */
+      transform: translateY(-6px);
+    }
+    /* --- V V 新增搜索功能样式 V V --- */
+    .search-container {
+      /* 1. 响应式布局：通过 left/right 定位，让容器宽度随面板变化 */
+      position: absolute;
+      bottom: 15px;
+      left: 15px;
+      right: 15px;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end; /* 让内容默认靠右 */
+      pointer-events: none; /* 容器自身不接收点击，只有子元素可以 */
+    }
+    
+    .search-button {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      
+      /* 默认状态：与工具集容器的颜色和边框保持一致 */
+      background-color: var(--bg-content);
+      color: var(--text-primary);
+      border: 1px solid var(--border-color);
+      
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: none; /* 默认状态移除阴影 */
+      transition: all 0.3s ease; /* 统一过渡效果 */
+      flex-shrink: 0;
+      pointer-events: auto;
+      z-index: 2;
+    }
+    
+    /* 悬停状态：使用与工具集容器悬停时相同的颜色 */
+    .search-button:hover {
+      background-color: var(--accent-light);
+      border-color: var(--accent-color); /* 悬停时边框也变色，更醒目 */
+    }
+    
+    /* 展开后的激活状态 (这部分是新增的，用于覆盖默认和悬停样式) */
+    .search-container.expanded .search-button {
+      background-color: var(--accent-color); /* 背景变为蓝色 */
+      color: white; /* 图标变为白色 */
+      border-color: transparent; /* 边框变为透明 */
+      box-shadow: 0 2px 8px rgba(0,0,0,0.2); /* 加上阴影使其突出 */
+    }
+    
+    .search-input-wrapper {
+      display: flex;
+      flex-grow: 1; /* 允许其伸展 */
+      max-width: 0;  /* 动画的关键：默认最大宽度为0，即隐藏 */
+      opacity: 0;
+      transition: max-width 0.4s ease, opacity 0.2s ease, margin-right 0.4s ease;
+      pointer-events: auto; /* 输入框区域可以接收点击 */
+    }
+    
+    .search-input {
+      border: none;
+      outline: none;
+      padding: 0 25px 0 15px; /* 左右内边距 */
+      height: 38px;     /* <-- 高度降低 */
+      width: 100%;      /* 宽度撑满父容器 */
+      box-sizing: border-box;
+      border-radius: 19px; /* 默认是胶囊形 */
+      background-color: var(--bg-content);
+      color: var(--text-primary);
+      border: 1px solid var(--border-color);
+      font-size: 14px;
+    }
+    
+    /* --- 展开后的状态 --- */
+    
+    .search-container.expanded .search-input-wrapper {
+      max-width: 100%; /* 展开时，最大宽度变为100% */
+      opacity: 1;
+      /* 2. 拼接技巧：让输入框向右移动，与按钮重叠一部分 */
+      margin-right: -19px; 
+    }
+    
+    .search-container.expanded .search-input {
+      /* 3. 修正圆角：展开后，输入框变为左圆右平 */
+      border-radius: 19px 0 0 19px;
+    }
+
+    .search-container.expanded .search-button {
+      /* 3. 修正圆角：展开后，按钮变为左平右圆 */
+      /* border-radius: 0 19px 19px 0; */
+      border-radius: 19px;
+    }
+    /* --- V V 在 style 末尾新增下面的样式 V V --- */
+    .deep-search-results {
+      padding: 4px;
+      height: 100%;
+      overflow-y: auto;
+    }
+    .deep-search-results::-webkit-scrollbar { display: none; }
+    
+    .results-header {
+      padding: 8px;
+      margin: 4px;
+      font-size: 15px;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .direct-hit-item, .search-result-item {
+      display: flex;
+      align-items: center;
+      padding: 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      border: 1px solid transparent; /* 默认无边框 */
+      background-color: var(--bg-content);
+      margin: 0 4px 4px;
+    }
+    .direct-hit-item:hover, .search-result-item:hover {
+      background-color: var(--accent-light);
+      border-color: var(--accent-color);
+    }
+    .result-item-info {
+      margin-left: 10px;
+    }
+    .result-item-name {
+      font-weight: 500;
+    }
+    .result-item-tab, .result-item-parent {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+    .no-results {
+      text-align: center;
+      padding-top: 40px;
+      color: var(--text-secondary);
+    }
+    .search-result-content {
+      padding: 7px;
+      border-top: 1px solid var(--border-color);
+    }
+    /* 修改：跨插件大一统橘色高亮样式 */
+    .icon-item.highlighted {
+      /* 使用与母插件完全一致的色值：边框使用 rgb(255, 100, 0)，背景使用透明度为 0.4 的 rgb(255, 152, 0) */
+      box-shadow: 0 0 0 2px rgb(255, 100, 0);
+      border-color: rgb(255, 100, 0);
+      background-color: rgba(255, 152, 0, 0.4); 
+      transition: none !important; /* 核心技巧：添加类时瞬间点亮，移除该类时依赖上方父类的 0.8s 缓慢熄灭 */
+    }
+    
+    /* 深色模式下的适配（由于橘色在深浅色下都比较醒目，只需微调背景透明度让其更通透即可） */
+    :root.dark .icon-item.highlighted {
+      background-color: rgba(255, 152, 0, 0.25);
+    }
+    /*
+    新增：为拖放功能添加的样式
+    */
+    .drag-overlay {
+      position: absolute;
+      /* top, left, width, height 将由 :style 动态设置 */
+      background-color: rgba(0, 120, 212, 0.1);
+      border: 2px dashed var(--accent-color);
+      box-sizing: border-box;
+      z-index: 4000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      pointer-events: none;
+      opacity: 0;
+      /* 为位置和大小的变化也加上过渡效果 */
+      transition: opacity 0.2s, top 0.1s, left 0.1s, width 0.1s, height 0.1s;
+    }
+    /* 为深色模式单独设置一个半透明背景 */
+    :root.dark .drag-overlay {
+        background-color: rgba(68, 157, 255, 0.15);
+    }
+
+    .drag-overlay.visible {
+      opacity: 1;
+    }
+
+    .drag-overlay-content {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--accent-color);
+      /* 新增/修改样式 */
+      background-color: rgba(255, 255, 255, 0.8);
+      padding: 8px 16px;
+      border-radius: 8px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    }
+    :root.dark .drag-overlay-content {
+      background-color: rgba(0, 0, 0, 0.6);
+      border: 1px solid var(--border-color);
+    }
+
+    /* 用于选项弹窗的新按钮样式 */
+    .modal-footer.option-buttons {
+      flex-direction: column; /* 让按钮垂直排列 */
+      gap: 12px;
+    }
+
+    .modal-btn.option {
+      width: 100%;
+      text-align: left;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px;
+      font-size: 14px;
+      background-color: var(--bg-main);
+    }
+    :root.dark .modal-btn.option {
+      color: var(--text-primary);
+    }
+    .modal-btn.option:hover {
+        border-color: var(--accent-color);
+        background-color: var(--accent-light);
+    }
+    .modal-btn.option .icon {
+        font-size: 20px;
+    }
+    .about-modal-content {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      padding: 30px;
+    }
+    .about-icon {
+      width: 80px;
+      height: 80px;
+      border-radius: 12px;
+      margin-bottom: 15px;
+    }
+    .about-modal-content h3 {
+      margin: 0 0 5px 0;
+      font-size: 19px;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+    .about-edition {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 1px;
+      color: var(--accent-color);
+      margin: -2px 0 8px 0;
+    }
+    .about-meta {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin: 2px 0;
+    }
+    .about-divider {
+      height: 1px;
+      width: 60%;
+      background-color: var(--border-color);
+      margin: 15px 0;
+    }
+    .about-contact-label {
+      font-size: 14px;
+      margin-bottom: 15px;
+    }
+    .about-qr {
+      width: 140px;
+      height: 140px;
+      border-radius: 8px;
+      border: 1px solid var(--border-color);
+    }
+    .about-website {
+      margin-top: 15px;
+      font-size: 14px;
+    }
+    .about-website a {
+      color: var(--accent-color);
+      text-decoration: none;
+    }
+    .about-website a:hover {
+      text-decoration: underline;
+    }
+    .about-footer {
+      margin-top: 25px;
+      width: 100%;
+    }
+    .about-qr-wrapper svg {
+      width: 140px;
+      height: 140px;
+      border-radius: 8px;
+      border: 1px solid var(--border-color);
+    }
+    /* === 新增：为搜索框和历史记录添加样式 === */
+    /* 用于正确定位的包装器 */
+    .search-input-wrapper .search-input-container {
+      position: relative;
+      width: 100%;
+    }
+    
+    .history-dropdown {
+      position: absolute;
+      /* 从 'top' 改为 'bottom'，让弹框底部对齐输入框顶部 */
+      bottom: 100%; 
+      left: 0;
+      right: 0;
+      background-color: var(--bg-content);
+      border: 1px solid var(--border-color);
+      /* 移除底部边框，使其与输入框无缝连接 */
+      border-bottom: none;
+      /* 将圆角应用到上方 */
+      border-radius: 12px; 
+      z-index: 1000;
+      /* 将阴影方向改为向上 */
+      box-shadow: 0 -5px 15px rgba(0,0,0,0.1); 
+      max-height: 500px;
+      overflow-y: auto;
+    }
+    
+    .history-item {
+      padding: 9px 12px;
+      cursor: pointer;
+      font-size: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    
+    .history-item:hover {
+      background-color: var(--hover-bg);
+    }
+    
+    .delete-history-item {
+      font-size: 16px;
+      color: var(--text-secondary);
+      padding: 2px 5px;
+      border-radius: 4px;
+    }
+    
+    .delete-history-item:hover {
+      color: var(--danger-color);
+    }
+    /* === 新增：修复搜索历史记录溢出问题 === */
+    .history-item-text {
+      /* 1. 强制文本在一行内显示 */
+      white-space: nowrap;
+      /* 2. 隐藏超出容器的部分 */
+      overflow: hidden;
+      /* 3. 在溢出时显示省略号 */
+      text-overflow: ellipsis;
+      
+      /* 4. [关键] 允许 flex-item 在空间不足时被压缩，这是实现截断的前提 */
+      min-width: 0; 
+    }
+
+    .history-item .delete-history-item {
+      /* 5. [关键] 确保删除按钮永远不会被压缩，并与文本保持一点距离 */
+      flex-shrink: 0;
+      margin-left: 8px;
+    }
+    /* 修改或替换原有的 .tab-icon-row 样式 */
+    .tab-icon-row {
+      display: flex;
+      align-items: center;       /* 垂直居中 */
+      justify-content: space-between; /* 两端对齐：左边Label，右边Button */
+      margin-bottom: 8px;        /* 与下方 Emoji 选择器的间距 */
+      width: 100%;
+    }
+    
+    /* 强制这一行里的 label 不带下边距，防止它把按钮挤下去 */
+    .tab-icon-row label {
+      margin-bottom: 0 !important; 
+      white-space: nowrap;       /* 防止文字换行 */
+    }
+    .custom-icon-btn {
+      /* ... 基础样式 ... */
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid var(--border-color);
+      border-radius: 4px; 
+      cursor: pointer;
+      flex-shrink: 0;            /* 防止按钮被挤压 */
+      margin-left: 10px;         /* 与左侧文字保持距离 */
+      padding: 2px 6px;
+    }
+    
+    /* 高亮状态：当 emoji 字段存的是 Base64 时 */
+    .custom-icon-btn.active {
+      border: 2px solid var(--accent-color); /* 边框加粗重点色 */
+      background-color: var(--accent-light); /* 背景微亮 */
+      color: var(--accent-color);
+      font-weight: 600;
+    }
+    
+    .custom-icon-preview {
+      width: 24px;       /* 稍微加大预览图 */
+      height: 24px;
+      margin-right: 6px;
+      border-radius: 4px; /* 给预览图也加圆角 */
+      object-fit: cover;  /* 保持填充 */
+      border: 1px solid var(--border-color);
+    }
+    .tab-icon-custom {
+      width: 30px;           /* 父容器38px，图片30px，四周留约4px间隙 */
+      height: 30px;
+      object-fit: cover;     /* 关键：让图片填满区域，即使图片比例不对也会裁切填满，类似APP图标 */
+      border-radius: 5px;    /* 关键：跟随父容器的圆角 (父容器通常是6px) */
+      pointer-events: none;  /* 防止拖拽标签时误拖图片 */
+      display: block;
+    }
+    /* --- 新增：空状态提示文字样式 --- */
+    .empty-state-hint {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;       /* 垂直居中 */
+      justify-content: center;   /* 水平居中 */
+      color: var(--text-secondary);
+      font-size: 14px;
+      pointer-events: none;      /* 关键：让鼠标点击穿透文字，直接作用于背景，保证右键菜单能触发 */
+      user-select: none;         /* 禁止选中文字 */
+      opacity: 0.6;              /* 稍微淡一点 */
+    }
+    /* 工具栏状态圆点指示器 */
+    .toolbar-status-dot {
+      display: inline-block;
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      margin-top: -2px;
+      margin-right: 2px;
+      vertical-align: middle;
+      background-color: #bbbbbb; /* 默认灰色：未加载（预览） */
+      box-shadow: 0 0 2px rgba(0,0,0,0.1);
+      transition: background-color 0.3s, box-shadow 0.3s;
+    }
+    
+    /* 实时加载状态（绿色） */
+    .toolbar-status-dot.is-live {
+      background-color: #28a745; 
+      box-shadow: 0 0 4px rgba(40, 167, 69, 0.4);
+    }
+    
+    /* 深色模式适配 */
+    :root.dark .toolbar-status-dot {
+      background-color: #666666;
+    }
+    :root.dark .toolbar-status-dot.is-live {
+      background-color: #34d058;
+    }
+    /* --- 修改：标签页纵向显示模式样式 --- */
+    .vertical-tab-bar {
+      /* 恢复只过渡 transform，坚决不改变宽度 */
+      transition: transform 0.25s ease;
+    }
+
+    /* 纯文字或图文混合模式下，让按钮高度自适应，并垂直排列 */
+    .tab-mode-text .tab-item-vertical,
+    .tab-mode-mixed .tab-item-vertical {
+      height: auto;
+      min-height: 20px; /* 纵向按钮可以适当修长一点 */
+      flex-direction: column; /* 垂直排布：图标在上，文字在下 */
+      padding: 10px 0; /* 增加上下内边距 */
+      gap: 6px; /* 图标与文字的间距 */
+      border-radius: 8px;
+    }
+
+    /* 纵向文字核心样式 */
+    .tab-text-label {
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 1.2;
+      /* 核心魔法：强制文字纵向排列 */
+      /* (效果：中文会保持正立从上到下，英文数字会自动顺时针旋转90度) */
+      writing-mode: vertical-lr; 
+      letter-spacing: 2px; /* 增加字间距使其呼吸感更强 */
+      margin-top: 2px;
+    }
+
+    /* Mixed(图文混合) 模式的图标微调，取消之前的 right-margin */
+    .tab-mode-mixed .tab-icon-char {
+      font-size: 18px; 
+      margin: 0;
+      line-height: 1;
+    }
+    .tab-mode-mixed .tab-icon-custom {
+      width: 22px; 
+      height: 22px; 
+      margin: 0;
+    }
+  </style>
+</head>
+<body>
+
+<div id="app" v-cloak 
+     @contextmenu.prevent
+     @click="hidePopups"
+     @dragenter.prevent="handleDragEnterWindow"
+     @dragover.prevent
+     @dragleave.prevent="handleDragLeaveWindow"
+     @drop.prevent="handleDropWindow">
+  <div class="header" @dragenter="handleDragEnterNonTarget" @dblclick="toggleVerticalCollapse">
+    <h4 style="cursor: default;">ink<span>Stone</span></h4>
+    <div class="header-menu">
+      <button @click.stop="isMenuVisible = !isMenuVisible" class="menu-button" title="菜单" @dblclick.stop>
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M4 18h17v-2H4v2M4 13h17v-2H4v2M4 6v2h17V6H4Z"/></svg>
+      </button>
+       <div v-if="isMenuVisible" class="popup-menu" @click.stop>
+        <button @click="openInstalledPlugins" class="popup-menu-item">🎛️ 插件管理...</button>
+        <div class="popup-menu-divider"></div>
+         <button @click="openSettings" class="popup-menu-item">⚙️ 设置...</button>
+         <button @click="openAboutDialog" class="popup-menu-item">📧 关于</button>
+       </div>
+    </div>
+  </div>
+  
+<div class="main-body" 
+     :class="mainBodyClasses"
+     @mousemove="handleBodyMouseMove"
+     @mouseleave="handleBodyMouseLeave">
+    
+    <div class="main-container">
+      
+    <div v-if="searchText.trim() === ''" class="box-list" 
+           @contextmenu.self.prevent="showEmptyAreaContextMenu($event)"
+           @dragenter.stop="handleDragEnterTarget($event, null)"
+           @dragover.prevent
+           @drop.prevent="handleDropOnEmptyArea">
+        
+        <div v-if="activeBoxes.length === 0" class="empty-state-hint">
+          点击右键创建工具集
+        </div>
+        <draggable v-else v-model="activeBoxes" handle=".box-header" ghost-class="ghost" @end="onBoxDragEnd">
+          <div v-for="box in activeBoxes" :key="box.id" class="box-list-item" 
+               @dragover.prevent 
+               @drop.prevent.stop="handleDropOnBox($event, box)"
+               @dragenter.stop="handleDragEnterTarget($event, box)">
+            <div class="box-list-item-inner">
+            <div class="box-header" @click="toggleBox(box)" @contextmenu.prevent="showBoxContextMenu($event, box)">
+                <img :src="box.custom_icon || defaultBoxIconUri" class="box-icon" draggable="false">
+                <div class="box-name-container">
+                    <span class="box-title">{{ box.name }}</span>
+                    <span v-if="box.subtitle" class="box-subtitle">{{ box.subtitle }}</span>
+                </div>
+                <span v-if="box.type === 'collection' || !box.type" class="expander-icon" :class="{ expanded: box.is_expanded }" style="margin-left:auto;">◀</span>
+                <span v-else @click.stop="toggleBox(box)" class="expander-icon" style="margin-left:-4px; cursor: pointer; font-size: 12px; transition: none; transform: none;">
+                    <span v-if="box.is_expanded">📂</span>
+                    <span v-else>📁</span>
+                </span>
+            </div>
+            <div v-if="box.is_expanded" class="box-content" @contextmenu.prevent.stop>
+              <div v-if="box.isLoading" class="loading-indicator">正在加载插件...</div>
+              <div v-else-if="box.toolbars && box.toolbars.length > 0">
+                <draggable v-model="box.toolbars" handle=".toolbar-header" ghost-class="ghost" @end="onToolbarDragEnd(box)">
+                  <div v-for="toolbar in box.toolbars" :key="toolbar.name" class="toolbar-container">
+                    <div class="toolbar-header">
+                      <span class="toolbar-status-dot" 
+                            :class="{ 'is-live': toolbar.is_live }" 
+                            :title="toolbar.is_live ? '工具栏已加载' : '工具栏预览 (点击图标加载)'">
+                      </span>
+                      {{ toolbar.name }}
+                    </div>
+                    <div class="icons-grid">
+                      <template v-for="(icon, index) in processToolbarIcons(toolbar.icons)">
+                        
+                        <div v-if="isPageSeparator(icon)" 
+                             :key="'sep_'+index" 
+                             style="flex-basis: 100%; height: 1px; margin: 2px 0; background-color: var(--border-color); opacity: 0.4;">
+                        </div>
+                        
+                        <div v-else 
+                             :key="'cmd_'+index"
+                             class="icon-item" 
+                             :title="icon.tooltip"
+                             :class="{ 'highlighted': icon.is_highlighted || activeHighlightIds.includes(icon.unique_id) }"
+                             @click="executeCommand(icon.unique_id)"
+                             @contextmenu.prevent.stop="showIconContextMenu($event, icon, box.id)">
+                          
+                          <div class="icon-image-wrapper">
+                            <img v-if="icon.icon_data_uri" :src="icon.icon_data_uri" @error="imgError" draggable="false">
+                            <span v-else>{{ icon.tooltip.substring(0,2) }}</span>
+                          </div>
+                          
+                          <!-- 应用自定义颜色类 -->
+                          <div v-if="settings.showIconLabels" class="icon-label" :class="{ 'is-custom-name': icon.is_custom_name }">
+                            {{ truncateLabel(icon.tooltip) }}
+                          </div>
+                        </div>
+
+                      </template>
+                    </div>
+                  </div>
+                </draggable>
+              </div>
+              <div v-else class="no-content">点击右键添加工具栏</div>
+            </div>
+            </div>
+          </div>
+        </draggable>
+      </div>
+      
+      <div v-else class="deep-search-results">
+        <div v-if="directHits.length > 0">
+          <h4 class="results-header">查找结果</h4>
+          <div v-for="hit in directHits" :key="hit.commandId" class="direct-hit-item" @click="executeCommand(hit.commandId)">
+            <div class="icon-item" style="border:none; background:transparent;">
+              <img :src="hit.iconDataUri" style="width:24px; height:24px;" draggable="false">
+            </div>
+            <div class="result-item-info">
+              <div class="result-item-name">{{ hit.iconTooltip }}</div>
+              <div class="result-item-parent">位于: {{ hit.boxName }}</div>
+            </div>
+          </div>
+        </div>
+        <div v-if="indirectHits.length > 0">
+          <h4 class="results-header" v-if="directHits.length > 0" style="margin-top:10px;">相关的工具集</h4>
+          <h4 class="results-header" v-else>相关的工具集</h4>
+          <div v-for="box in indirectHits" :key="box.id" class="box-list-item" style="margin:0 4px 4px;">
+            <div class="search-result-item" @click="toggleSearchResult(box)">
+              <img :src="box.custom_icon || defaultBoxIconUri" class="box-icon">
+              <div class="result-item-info">
+                <div class="result-item-name">{{ box.name }}</div>
+                <div class="result-item-tab">位于: {{ getTabName(box.id) }}</div>
+              </div>
+              <span class="expander-icon" :class="{ expanded: box.is_expanded }" style="margin-left:auto;">◀</span>
+            </div>
+            <div v-if="box.is_expanded" class="search-result-content">
+              <div v-if="box.content.isLoading" class="loading-indicator">正在加载图标...</div>
+              <div v-else-if="box.content.toolbars && box.content.toolbars.length > 0">
+                <div v-for="toolbar in box.content.toolbars" :key="toolbar.name" class="toolbar-container">
+                  <div class="toolbar-header">{{ toolbar.name }}</div>
+                  <div class="icons-grid">
+                    <div v-for="icon in toolbar.icons" :key="icon.unique_id"
+                         class="icon-item" :title="icon.tooltip"
+                         :class="{ 'highlighted': icon.is_highlighted || activeHighlightIds.includes(icon.unique_id) }"
+                         @click="executeCommand(icon.unique_id)">
+                      <img v-if="icon.icon_data_uri" :src="icon.icon_data_uri" @error="imgError" draggable="false">
+                      <span v-else>{{ icon.tooltip.substring(0,2) }}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div v-else class="no-content">此工具集为空或未找到匹配项</div>
+            </div>
+          </div>
+        </div>
+        <div v-if="!isDeepSearching && directHits.length === 0 && indirectHits.length === 0" class="no-results">
+          未找到匹配项
+        </div>
+      </div>
+    </div> 
+    <div class="vertical-tab-bar"
+         :class="[{ 'is-visible': isSidebarVisible }, `tab-mode-${tabDisplayMode}`]"
+         @contextmenu.prevent.stop="showSidebarContextMenu($event)" @transitionend="onAnimationEnd"
+         @dragenter="handleDragEnterNonTarget"
+         @dblclick="handleTabBarDoubleClick">
+     <draggable v-model="tabs" handle=".tab-item-vertical" ghost-class="ghost" @end="onTabDragEnd" class="tab-list-vertical">
+       <div v-for="tab in tabs" :key="tab.id" class="tab-item-vertical"
+            :class="{ active: activeTabId === tab.id }"
+            @click="activeTabId = tab.id"
+            @contextmenu.prevent.stop="showTabContextMenu($event, tab)">
+            
+         <template v-if="tabDisplayMode !== 'text'">
+             <img v-if="tab.emoji && tab.emoji.startsWith('data:image')" 
+                  :src="tab.emoji" 
+                  class="tab-icon-custom">
+             <span v-else class="tab-icon-char">{{ tab.emoji }}</span>
+         </template>
+
+         <span v-if="tabDisplayMode !== 'icon'" class="tab-text-label">{{ tab.name }}</span>
+
+         <span v-if="tabDisplayMode === 'icon'" class="tab-name-tooltip">{{ tab.name }}</span>
+       </div>
+     </draggable>
+     <div class="tab-item-vertical add-tab-btn" @click="handleNewTab" title="新建标签页">+</div>
+     <div class="tab-bar-pinner" @click.stop="toggleAutoHide" :title="autoHideButtonTitle">
+       <svg v-if="(sidebarPosition === 'left' && isAutoHideEnabled) || (sidebarPosition === 'right' && !isAutoHideEnabled)" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24">
+         <path fill="currentColor" d="M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z"/>
+       </svg>
+       <svg v-else xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24">
+         <path fill="currentColor" d="M15.41,16.58L10.83,12L15.41,7.41L14,6L8,12L14,18L15.41,16.58Z"/>
+       </svg>
+     </div>
+    </div>
+  </div>
+
+  <div v-if="isAboutModalVisible" class="modal-overlay" @click.self="isAboutModalVisible = false">
+    <div class="modal-content about-modal-content">
+      <img v-if="aboutIconDataUri" :src="aboutIconDataUri" class="about-icon" @error="imgError">
+      <div v-else class="about-icon" style="background-color: #eee; display: flex; align-items: center; justify-content: center; color: #aaa;">?</div>
+      <h3>{{ pluginName }}</h3>
+      <p class="about-edition" v-if="editionLabel">{{ editionLabel }}</p>
+      <h3>{{ engName }}</h3>
+      <p class="about-meta">版本 {{ version }}</p>
+      <p class="about-meta">{{ author }}</p>
+      <div class="about-divider"></div>
+      <p class="about-meta" v-if="aboutDescription">{{ aboutDescription }}</p>
+      <p class="about-meta" v-if="licenseName">开源协议：{{ licenseName }}</p>
+      <p class="about-website"><a href="#" @click.prevent="openLink(websiteUrl)">inkstone.online</a></p>
+      <div class="about-footer">
+        <button class="modal-btn primary" @click="isAboutModalVisible = false">关闭</button>
+      </div>
+    </div>
+  </div>
+  
+  <div v-if="contextMenu.visible" class="context-menu" :style="contextMenu.style" @click.stop>
+    <div v-for="(item, index) in contextMenu.items" :key="index">
+      <div v-if="item.isDivider" class="context-menu-divider"></div>
+      <div v-else class="context-menu-item"
+           :class="{ danger: item.isDanger }"
+           @click="executeContextAction(item)"
+           @mouseenter="handleSubmenuEnter($event, item)" @mouseleave="contextMenu.activeSubmenu = null">
+        
+        <span v-html="item.label"></span>
+        <span v-if="item.submenu" class="submenu-arrow">▶</span>
+        <div v-if="item.submenu && contextMenu.activeSubmenu === item.label" 
+             class="submenu" :class="{ 'on-left': contextMenu.submenuOnLeft, 'on-right': !contextMenu.submenuOnLeft }">
+          <div v-for="(subItem, subIndex) in item.submenu" :key="subIndex"
+               class="context-menu-item"
+               @click.stop="executeContextAction(subItem)">
+            
+            <span v-html="subItem.label"></span>
+            </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div v-if="modal.visible" class="modal-overlay" @click.self="handleModalCancel">
+    <div class="modal-content" @click.stop>
+      <div class="modal-header" v-html="modal.title"></div>
+      <div class="modal-body">
+        <p v-if="modal.message" v-html="modal.message"></p>
+          <div v-if="modal.inputs.emoji" class="form-group">
+            <div class="tab-icon-row">
+              <label>图标</label>
+              
+              <div class="custom-icon-btn" 
+                   :class="{ 'active': modal.inputs.emoji.value && modal.inputs.emoji.value.startsWith('data:image') }"
+                   @click="triggerFileSelect">
+                
+                <img v-if="modal.inputs.emoji.value && modal.inputs.emoji.value.startsWith('data:image')" 
+                     :src="modal.inputs.emoji.value" 
+                     class="custom-icon-preview">
+                
+                <span>{{ (modal.inputs.emoji.value && modal.inputs.emoji.value.startsWith('data:image')) ? '更换图片' : '自定义图片' }}</span>
+              </div>
+            </div>
+            
+            <div class="emoji-picker">
+              <span v-for="emoji in emoji_selection" :key="emoji"
+                    class="emoji-item"
+                    :class="{ selected: modal.inputs.emoji.value === emoji }"
+                    @click="modal.inputs.emoji.value = emoji">{{ emoji }}</span>
+            </div>
+          
+          </div>
+        <div v-if="modal.inputs.name" class="form-group">
+          <label for="modalInputName">{{ modal.inputs.name.label || '名称' }}</label>
+          <input type="text" id="modalInputName" v-model="modal.inputs.name.value" ref="modalInputName" @keyup.enter="handleModalConfirm" autocomplete="off">
+        </div>
+        <div v-if="modal.inputs.subtitle" class="form-group">
+          <label for="modalInputSubtitle">{{ modal.inputs.subtitle.label || '修改说明文字' }}</label>
+          <input type="text" id="modalInputSubtitle" v-model="modal.inputs.subtitle.value" @keyup.enter="handleModalConfirm" autocomplete="off">
+        </div>
+      </div>
+         <div class="modal-footer" :class="{ 'option-buttons': modal.customActions }">
+           <template v-if="modal.customActions">
+             <button v-for="(action, index) in modal.customActions" :key="index" class="modal-btn option" @click="action.action">
+               <span class="icon">{{ action.icon }}</span>
+               <span>{{ action.label }}</span>
+             </button>
+             <button class="modal-btn secondary" @click="handleModalCancel" style="margin-top: 10px;">取消</button>
+           </template>
+           <template v-else>
+             <button v-if="modal.cancelText" class="modal-btn secondary" @click="handleModalCancel">{{ modal.cancelText }}</button>
+             <button v-if="modal.confirmText" class="modal-btn" :class="modal.confirmClass" @click="handleModalConfirm">{{ modal.confirmText }}</button>
+           </template>
+         </div>
+    </div>
+  </div>
+    <div class="search-container"
+         :class="{ expanded: isSearchExpanded }"
+         :style="searchContainerStyle"
+         v-show="showSearchButton">
+      <div class="search-input-wrapper">
+        <div class="search-input-container">
+          <input type="text" 
+                 class="search-input" 
+                 v-model="searchText" 
+                 placeholder="查找插件..." 
+                 ref="searchInput"
+                 
+                 @focus="handleSearchFocus"
+                 @blur="handleSearchBlur"
+                 @mousedown="handleSearchMouseDown"
+                 @keydown.enter.prevent="saveMainSearchHistory"
+                 autocomplete="off">
+    
+          <div v-if="isMainHistoryVisible && mainSearchHistory.length > 0" class="history-dropdown">
+            <div v-for="(item, index) in mainSearchHistory" 
+                 :key="index" 
+                 class="history-item"
+                 @mousedown.prevent="selectMainHistoryItem(item)">
+              <span class="history-item-text">{{ item }}</span>
+              <span class="delete-history-item" @mousedown.stop.prevent="deleteMainHistoryItem(item)">&times;</span>
+            </div>
+          </div>
+        </div>
+        </div>
+      <button class="search-button" @click.stop="toggleSearch" title="查找">
+        <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24"><path fill="currentColor" d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5A6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5S14 7.01 14 9.5S11.99 14 9.5 14z"/></svg>
+      </button>
+    </div>
+    <div class="drag-overlay" :class="{ visible: isDraggingFile }" :style="dragTargetStyle">
+     <div class="drag-overlay-content">
+       {{ dragOverlayText }}
+     </div>
+    </div>
+  </div>
+</div>
+<script>
+  if (typeof sketchup === 'undefined') {
+    window.sketchup = new Proxy({}, { get: (target, prop) => (...args) => console.log(`SKETCHUP CALL: ${prop}`, args) });
+  }
+  const app = new Vue({
+    el: '#app',
+    components: { draggable: vuedraggable },
+    data: {
+      platform: null,
+      settings: {},
+      uiScaleFactor: 1.0,
+      tabs: [], boxes: {}, activeTabId: null, isMenuVisible: false, isDarkMode: false,
+      emoji_selection: ['🚀', '🏠', '🏛️', '🏢', '🏗️', '🧱', '🔨', '🔧', '✏️','📐','📏', '🎨', '📁', '📂', '📈', '🧰', '🚗', '🚌', '🚢', '✈️', '☀️', '🌙', '⭐', '☁️', '💡', '✨', '🌟', '🐸', '🪴', '🌿', '🛋️', '🛁', '💻', '📱', '📚', '📋', '♥️', '💖', '🎯', '📌'],
+      defaultBoxIconUri: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMiIgaGVpZ2h0PSIzMiIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSIjMDA3OGQ0IiBkPSJNOCw1djE0bDExLTdaIi8+PC9zdmc+',
+      contextMenu: { visible: false, style: {}, items: [], activeSubmenu: null, submenuOnLeft: false },
+      modal: { visible: false, title: '', message: '', inputs: {}, confirmText: '确认', cancelText: '取消', confirmClass: 'primary', onConfirm: null },
+      // ---状态管理重构---
+      isAutoHideEnabled: false,
+      sidebarPosition: 'left', // <-- 新增: 'left' 或 'right'
+      isSidebarVisible: true,
+      isAnimating: false,
+      mouseIsOverSidebar: false,
+      isInitialized: false,
+      searchText: '',
+      isSearchExpanded: false,
+      mainSearchHistory: [],
+      isMainHistoryVisible: false,
+      isSearchActive: false,
+      isDeepSearching: false,
+      deepSearchTerm: '',
+      directHits: [],
+      indirectHits: [],
+      searchDebounceTimeout: null,
+      sidebarEnterTimeout: null,
+      sidebarLeaveTimeout: null,
+      isDraggingFile: false,
+      dragOverlayText: '',
+      dragTargetStyle: {},
+      sidebarShowTimeout: null,
+      sidebarHideTimeout: null,
+      isAboutModalVisible: false,
+      tabDisplayMode: 'icon',
+      version: '',
+      author: '',
+      websiteUrl: '',
+      pluginName: '',
+      editionLabel: '',
+      engName: '',
+      licenseName: '',
+      aboutDescription: '',
+      currentDialogHeight: window.innerHeight, // 初始值 (会被 mounted 覆盖)
+      resizeObserver: null, // 用于存储 ResizeObserver 实例
+      aboutIconDataUri: '',
+      sessionTemporaryWidth: null, // 用于存储本次会话的临时宽度
+      calculatedMinWidth: 237,
+      activeHighlightIds: [],        // 来自源插件的高亮池
+      fallbackHighlightTimers: {},   // 独立运行时的退路计时器
+    },
+    watch: {
+      activeTabId(newTabId, oldTabId) { 
+        this.searchText = '';
+        // 当 activeTabId 发生变化时，立即通知后端
+        if (newTabId) {
+          sketchup.updateActiveTabId(newTabId);
+          
+          // 新增：判断是否开启了“自动展开首个工具集”
+          if (this.settings && this.settings.autoExpandFirstBox) {
+            // 使用 nextTick 确保 DOM 和计算属性（如 activeBoxes）已经更新
+            this.$nextTick(() => {
+              if (this.activeBoxes && this.activeBoxes.length > 0) {
+                const firstBox = this.activeBoxes[0];
+                // 如果第一个工具集没有展开，则执行展开动作
+                if (!firstBox.is_expanded) {
+                  this.toggleBox(firstBox);
+                }
+              }
+            });
+          }
+        }
+      },
+      searchText(newValue) {
+        // 清除上一次的延时任务
+        clearTimeout(this.searchDebounceTimeout);
+    
+        const term = newValue.trim();
+        if (term === '') {
+          // 如果输入框为空，立即清空结果
+          this.directHits = [];
+          this.indirectHits = [];
+          this.isDeepSearching = false;
+          return;
+        }
+        
+        // 显示加载动画，并准备执行搜索
+        this.isDeepSearching = true;
+        this.searchDebounceTimeout = setTimeout(() => {
+          sketchup.performDeepSearch(term);
+        }, 300); // 延迟300毫秒
+      }
+    },
+    methods: {
+      // 接收兄弟插件传来的实时高亮状态
+      syncHighlights(uids) {
+        this.activeHighlightIds = uids || [];
+      },
+
+      // 点击图标时的 3 秒渐隐高亮反馈
+      triggerFallbackHighlight(uid) {
+        if (!this.activeHighlightIds.includes(uid)) {
+          this.activeHighlightIds.push(uid);
+        }
+
+        // 清除旧计时器防连点冲突
+        if (this.fallbackHighlightTimers[uid]) {
+          clearTimeout(this.fallbackHighlightTimers[uid]);
+        }
+
+        // 设定 3秒 后移除类名，然后 CSS 的 0.8秒 会让它慢慢熄灭
+        this.fallbackHighlightTimers[uid] = setTimeout(() => {
+          const index = this.activeHighlightIds.indexOf(uid);
+          if (index > -1) {
+            this.activeHighlightIds.splice(index, 1);
+          }
+          delete this.fallbackHighlightTimers[uid];
+        }, 3000); 
+      },
+      // 新增：智能识别换行符
+      isPageSeparator(icon) {
+        if (!icon) return false;
+        return icon.type === 'page_separator' || 
+               icon.tooltip === 'page_separator' || 
+               icon.id === 'page_separator' || 
+               (icon.unique_id && icon.unique_id.includes('page_separator'));
+      },
+      // 新增：过滤掉首位多余的换行符
+      processToolbarIcons(icons) {
+        if (!icons || !Array.isArray(icons)) return [];
+        
+        let startIndex = 0;
+        // 使用 while 循环，跳过打头的所有连续换行符
+        while (startIndex < icons.length && this.isPageSeparator(icons[startIndex])) {
+          startIndex++;
+        }
+        
+        // 返回截取后的干净数组给前端渲染
+        return icons.slice(startIndex);
+      },
+      // 1. 核心：图片压缩工具函数
+      // 将图片文件压缩为指定尺寸 (默认 128x128) 并转换为 Base64
+      resizeImageToBase64(file, maxWidth = 128, quality = 0.8) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.readAsDataURL(file);
+          reader.onload = (event) => {
+            const img = new Image();
+            img.src = event.target.result;
+            img.onload = () => {
+              // 创建 Canvas
+              const canvas = document.createElement('canvas');
+              let width = img.width;
+              let height = img.height;
+     
+              // 计算等比缩放
+              if (width > height) {
+                if (width > maxWidth) {
+                  height = Math.round((height *= maxWidth / width));
+                  width = maxWidth;
+                }
+              } else {
+                if (height > maxWidth) {
+                  width = Math.round((width *= maxWidth / height));
+                  height = maxWidth;
+                }
+              }
+     
+              canvas.width = width;
+              canvas.height = height;
+              
+              // 绘制并转换
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(img, 0, 0, width, height);
+              
+              // 导出为 Base64 (使用 image/png 或 image/jpeg)
+              // 这里的 quality 参数对 jpeg 有效，png 无损但体积稍大，图标建议用 png 支持透明
+              const dataUrl = canvas.toDataURL('image/png'); 
+              resolve(dataUrl);
+            };
+            img.onerror = (error) => reject(error);
+          };
+          reader.onerror = (error) => reject(error);
+        });
+      },
+     
+      // 2. 修改：调用 Ruby 浏览图片 (逻辑变了，这里不需要 Ruby 读取文件了)
+      // 实际上，WebDialog 可以直接用 <input type="file"> 在前端处理，无需 Ruby 介入文件读取！
+      // 这样更快，且正好方便 JS 做压缩。
+      triggerFileSelect() {
+        const input = document.createElement('input');
+        input.type = 'file';
+        
+        // 改为 'image/*'
+        // 这会让文件选择框默认显示 "Image Files" (包含所有支持的图片格式)
+        // 而不是默认只显示 PNG
+        input.accept = 'image/*'; 
+        
+        input.onchange = async (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+     
+          // 虽然 input 允许了所有图片，我们可以在这里做一个简单的二次检查(可选)
+          // 或者是直接交给 resizeImageToBase64，它处理不了的格式会报错
+          
+          try {
+            const compressedBase64 = await this.resizeImageToBase64(file, 128);
+            
+            if (this.modal.visible && this.modal.inputs.emoji) {
+              this.modal.inputs.emoji.value = compressedBase64;
+            }
+          } catch (err) {
+            console.error("图片处理失败:", err);
+            // 这里提示更友好一点
+            alert("无法处理该图片格式，请尝试使用常见的图片格式 (JPG, PNG, GIF, SVG, WebP)");
+          }
+        };
+        
+        input.click();
+      },
+      // 替换此方法
+      handleTabBarDoubleClick(event) {
+        // 检查双击事件是否发生在具体的标签项或固定按钮上
+        if (event.target.closest('.tab-item-vertical') || event.target.closest('.tab-bar-pinner')) {
+          return;
+        }
+        // 请求后端获取当前窗口宽度，结果将由 handleCurrentWidthResponse 处理
+        sketchup.getCurrentDialogWidth();
+      },
+
+      // 新增方法：处理后端返回的当前宽度，并执行切换
+      handleCurrentWidthResponse(currentWidth) {
+        if (!currentWidth || currentWidth <= 0) return; // 无效宽度则忽略
+  
+        // 从 settings 中获取记住的宽度 (确保 settings 已加载)
+        const rememberedWidth = this.settings.rememberedDialogWidth;
+        const tolerance = 5; // 允许 5px 的误差
+  
+        // --- 情况 1: 已设置记忆宽度 ---
+        if (rememberedWidth && rememberedWidth > 0) {
+          if (Math.abs(currentWidth - rememberedWidth) > tolerance) {
+            // 当前宽度 != 记忆宽度 -> 恢复记忆宽度, 保存当前为临时宽度
+            console.log(`双击切换宽度：当前 ${currentWidth} != 记忆 ${rememberedWidth} -> 恢复记忆宽度`);
+            this.sessionTemporaryWidth = currentWidth;
+            sketchup.restoreDialogWidth(); // 调用恢复记忆宽度的方法
+          } else {
+            // 当前宽度 == 记忆宽度 -> 恢复临时宽度 (如果存在)
+            if (this.sessionTemporaryWidth && this.sessionTemporaryWidth > 0) {
+              console.log(`双击切换宽度：当前 ${currentWidth} == 记忆 ${rememberedWidth} -> 恢复临时宽度 ${this.sessionTemporaryWidth}`);
+              sketchup.setDialogWidth(this.sessionTemporaryWidth); // 设置为临时宽度
+            } else {
+              console.log("双击切换宽度：当前为记忆宽度，但无临时宽度可恢复。");
+              // 无临时宽度，不做操作
+            }
+          }
+        }
+        // --- 情况 2: 未设置记忆宽度 ---
+        else {
+          // 检查当前宽度是否已经是最小宽度 (或接近)
+          if (Math.abs(currentWidth - this.calculatedMinWidth) <= tolerance) {
+            // 当前是最小宽度 -> 恢复临时宽度 (如果存在)
+             if (this.sessionTemporaryWidth && this.sessionTemporaryWidth > 0) {
+               console.log(`双击切换宽度：无记忆宽度，当前为最小宽度 -> 恢复临时宽度 ${this.sessionTemporaryWidth}`);
+               sketchup.setDialogWidth(this.sessionTemporaryWidth);
+             } else {
+               console.log("双击切换宽度：无记忆宽度，当前为最小宽度，且无临时宽度可恢复。");
+               // 无临时宽度，不做操作
+             }
+          } else {
+            // 当前不是最小宽度 -> 设置为最小宽度, 保存当前为临时宽度
+            console.log(`双击切换宽度：无记忆宽度，当前 ${currentWidth} -> 设置为最小宽度 ${this.calculatedMinWidth}`);
+            this.sessionTemporaryWidth = currentWidth; // 保存当前宽度
+            sketchup.setDialogWidth(this.calculatedMinWidth); // 设置为计算好的最小宽度
+          }
+        }
+      },
+      // --- 新增：处理双击垂直折叠/展开 ---
+      toggleVerticalCollapse() {
+        if (this.isAnimating) return; // 保持动画检查
+      
+        // 直接调用统一的 Ruby 回调，不再传递高度
+        sketchup.handleVerticalCollapseToggle(); 
+      },
+      loadMainSearchHistory() {
+        // 使用一个唯一的 key 来读取主界面的历史记录
+        const history = localStorage.getItem('inkstone_main_search_history');
+        if (history) {
+          this.mainSearchHistory = JSON.parse(history);
+        }
+      },
+      
+      saveMainSearchHistory() {
+        const term = this.searchText.trim();
+        if (!term) return;
+    
+        // 移除重复项
+        const index = this.mainSearchHistory.indexOf(term);
+        if (index > -1) {
+          this.mainSearchHistory.splice(index, 1);
+        }
+    
+        // 添加到开头
+        this.mainSearchHistory.unshift(term);
+    
+        // 核心要求：保存10条
+        if (this.mainSearchHistory.length > 10) {
+          this.mainSearchHistory.pop();
+        }
+    
+        // 保存到 localStorage
+        localStorage.setItem('inkstone_main_search_history', JSON.stringify(this.mainSearchHistory));
+        
+        // 按下回车后隐藏下拉框
+        this.isMainHistoryVisible = false;
+      },
+      
+      selectMainHistoryItem(item) {
+        this.searchText = item;
+        this.isMainHistoryVisible = false;
+      },
+    
+      deleteMainHistoryItem(item) {
+        this.mainSearchHistory = this.mainSearchHistory.filter(h => h !== item);
+        localStorage.setItem('inkstone_main_search_history', JSON.stringify(this.mainSearchHistory));
+      },
+    
+      // 当输入框获得焦点时调用
+      handleSearchFocus() {
+        this.isSearchActive = true;
+      },
+    
+      // 当输入框失去焦点时调用
+      handleSearchBlur() {
+        this.isSearchActive = false;
+        // 使用延时关闭，以确保用户可以点击到历史记录项
+        setTimeout(() => {
+          this.isMainHistoryVisible = false;
+        }, 150);
+      },
+    
+      // 当用户点击输入框时调用
+      handleSearchMouseDown() {
+        // 只有当输入框已经是激活状态时，再次点击才切换历史记录的显示
+        if (this.isSearchActive) {
+          this.isMainHistoryVisible = !this.isMainHistoryVisible;
+        }
+      },
+
+      openSettings() {
+        sketchup.openSettingsDialog();
+        this.hidePopups();
+      },
+      truncateLabel(text) {
+        if (!text) return '';
+        
+        const maxLength = 8; // 总长度限制 (1个汉字 = 2, 1个英文/数字 = 1)
+        let currentLength = 0;
+        let truncatedText = '';
+
+        for (let i = 0; i < text.length; i++) {
+          const char = text[i];
+          // 使用正则表达式判断是否为中文字符
+          const charLength = /[\u4e00-\u9fa5]/.test(char) ? 2 : 1;
+          
+          if (currentLength + charLength > maxLength) {
+            break; // 如果下一个字符会导致超出长度，则停止
+          }
+          
+          truncatedText += char;
+          currentLength += charLength;
+        }
+
+        return truncatedText;
+      },
+      expandBoxAndLoadContent(boxId) {
+        // 使用 $nextTick 确保这个操作在 VUE 完成数据更新之后执行
+        this.$nextTick(() => {
+          const box = this.boxes[boxId];
+          // 检查box是否存在且当前是折叠状态
+          if (box && !box.is_expanded) {
+            // 直接调用已有的 toggleBox 方法，因为它内部包含了
+            // “展开”和“如果内容为空则向后端请求数据”的完整逻辑
+            this.toggleBox(box);
+          }
+        });
+      },
+      getActiveTabId() {
+        return this.activeTabId;
+      },
+      executeContextAction(item) {
+      
+        // 移除 isDisabled 判断
+        if (item.isHeading) {
+          return;
+        }
+      
+        if (item.action && typeof item.action === 'function') {
+          try {
+            item.action();
+          } catch (e) {
+          }
+        } else {
+        }
+      
+        // 恢复 hidePopups() 调用
+        this.hidePopups();
+      },
+      // ---自动隐藏逻辑---
+      toggleAutoHide() {
+        // 步骤 1: 根据 *当前* 的状态，决定宽度应该如何变化。
+        // - 如果现在是自动隐藏(true)，那么点击后会变为固定，面板需要 *扩大*。
+        // - 如果现在是固定(false)，那么点击后会变为自动隐藏，面板需要 *缩小*。
+        const baseWidthChange = 38;
+        const scaledWidthChange = Math.round(baseWidthChange * this.uiScaleFactor);
+        const widthChange = this.isAutoHideEnabled ? scaledWidthChange : -scaledWidthChange;
+        
+        // 步骤 2: 切换状态，并保存到后端。
+        this.isAutoHideEnabled = !this.isAutoHideEnabled;
+        sketchup.saveSidebarAutoHide(this.isAutoHideEnabled);
+        
+        // 步骤 3: 处理侧边栏的可见性。
+        if (!this.isAutoHideEnabled) {
+          // 如果是变为固定模式，确保侧边栏总是可见的。
+          this.isSidebarVisible = true;
+        } else {
+          // 如果是变为自动隐藏模式，则立刻根据当前鼠标位置判断是否要收起。
+          // 这会模拟一次“鼠标离开”事件，让侧边栏在点击后能正确收起。
+          this.mouseIsOverSidebar = false;
+          this.processSidebarState();
+        }
+        
+        // 步骤 4: 最后，将我们第一步计算好的宽度变化量发送给Ruby。
+        sketchup.resizeDialog(widthChange);
+      },
+      onSidebarEnter() {
+        if (!this.isAutoHideEnabled) return;
+        
+        // 当鼠标重新进入时，取消任何计划中的“隐藏”任务
+        clearTimeout(this.sidebarLeaveTimeout);
+
+        // 清除可能存在的展开计时器，以防重复触发
+        clearTimeout(this.sidebarEnterTimeout);
+
+        // 设置一个新的计时器，在100毫秒后执行展开逻辑
+        this.sidebarEnterTimeout = setTimeout(() => {
+          this.mouseIsOverSidebar = true;
+          this.processSidebarState();
+        }, 100); // 100毫秒延迟展开
+      },
+      onSidebarLeave() {
+        // 当鼠标离开时，清除用于“展开”的计时器，防止在延迟期间离开又立即展开
+        clearTimeout(this.sidebarEnterTimeout);
+        
+        // 如果启用了自动隐藏，则计划一个延迟“隐藏”任务
+        if (this.isAutoHideEnabled) {
+          this.sidebarLeaveTimeout = setTimeout(() => {
+            this.mouseIsOverSidebar = false;
+            this.processSidebarState();
+          }, 500); // <-- 这里是您期望的 500ms 延迟隐藏
+        }
+      },
+      onMainContainerEnter() {
+        if (!this.isAutoHideEnabled || !this.isSidebarVisible) return;
+
+        // 同样，当鼠标进入主内容区时，我们也计划一个延迟隐藏任务
+        // 这样可以覆盖从侧边栏快速移动到内容区的情况
+        this.sidebarLeaveTimeout = setTimeout(() => {
+          this.mouseIsOverSidebar = false;
+          this.processSidebarState();
+        }, 500); // <-- 这里是您期望的 500ms 延迟隐藏
+      },
+      onAnimationEnd() {
+        this.isAnimating = false;
+        this.processSidebarState();
+      },
+      processSidebarState() {
+        if (this.isAnimating) return;
+        if (this.mouseIsOverSidebar && !this.isSidebarVisible) {
+          this.isAnimating = true;
+          this.isSidebarVisible = true;
+        } else if (!this.mouseIsOverSidebar && this.isSidebarVisible) {
+          this.isAnimating = true;
+          this.isSidebarVisible = false;
+        }
+      },
+
+      // ---数据加载---
+      loadInitialData(data) {
+        // 智能刷新逻辑
+
+        // 步骤 1：“拍照” - 创建一个快照，记录当前所有条目的UI状态
+        // (是否展开、是否在加载、以及已加载的工具栏内容)
+        const uiStates = {};
+        if (this.boxes) {
+          Object.values(this.boxes).forEach(box => {
+            uiStates[box.id] = {
+              is_expanded: box.is_expanded,
+              isLoading: box.isLoading,
+              toolbars: box.toolbars
+            };
+          });
+        }
+
+        // 步骤 2：“数据整合” - 准备一个新的 boxes 对象
+        const newBoxes = {};
+        (data.boxes_array || []).forEach(box => {
+          // 从快照中查找这个 box 旧的UI状态，如果找不到则使用默认值
+          const oldState = uiStates[box.id] || { is_expanded: false, isLoading: false, toolbars: [] };
+          
+          // 组合数据：使用后端传来的最新基础数据（如 name），
+          // 并覆盖上从前端快照中保存的UI状态。
+          newBoxes[box.id] = {
+            ...box,      // 来自后端的新数据 (name, id, icon...)
+            ...oldState  // 来自前端的旧状态 (is_expanded, toolbars...)
+          };
+
+          // 根据后端的最新排序规则，对恢复过来的缓存工具栏重新排序
+          if (newBoxes[box.id].toolbars && newBoxes[box.id].toolbars.length > 0 && box.toolbar_order) {
+            const manifest_order = box.toolbar_order;
+            newBoxes[box.id].toolbars.sort((a, b) => {
+              const index_a = manifest_order.indexOf(a.name); 
+              const index_b = manifest_order.indexOf(b.name);
+              if (index_a === -1) return 1; 
+              if (index_b === -1) return -1; 
+              return index_a - index_b;
+            });
+          }
+        });
+
+        // 步骤 3：“渲染” - 使用处理过的新数据更新界面
+        this.boxes = newBoxes;
+        this.tabs = data.tabs || [];
+        
+        this.settings = data.settings || {};
+        this.calculatedMinWidth = data.min_width || 237;
+        this.platform = data.platform; 
+
+        if (this.tabs.length > 0 && (!this.activeTabId || !this.tabs.find(t => t.id === this.activeTabId))) { this.activeTabId = this.tabs[0].id; }
+        
+        this.isDarkMode = data.settings?.darkMode || false;
+        this.isAutoHideEnabled = data.settings?.sidebarAutoHide || false;
+        this.sidebarPosition = data.settings?.sidebarPosition || 'left';
+        this.tabDisplayMode = data.settings?.tabDisplayMode || 'icon';
+        document.documentElement.classList.toggle('dark', this.isDarkMode);
+
+        const uiScale = data.settings?.uiScale || '100%';
+        // 新增/修改
+        this.uiScaleFactor = parseFloat(uiScale) / 100.0;
+        document.documentElement.style.zoom = uiScale;
+
+        this.isSidebarVisible = !this.isAutoHideEnabled;
+        
+        setTimeout(() => { this.isInitialized = true; }, 50);
+      },
+      // ---新增: 切换侧边栏位置---
+      setSidebarPosition(newPosition) {
+        if (this.sidebarPosition === newPosition) return;
+        this.sidebarPosition = newPosition;
+        sketchup.saveSidebarPosition(this.sidebarPosition);
+        this.hidePopups();
+      },
+
+      // ---右键菜单逻辑---
+      showSidebarContextMenu(event) {
+        this.contextMenu.style = this.calculateMenuPosition(event);
+        let menuItems = [];
+      
+        // 始终添加“移动侧边栏”选项
+        const togglePositionItem = this.sidebarPosition === 'left'
+          ? { label: '移至右侧 ▶', action: () => this.setSidebarPosition('right') }
+          : { label: '◀ 移至左侧', action: () => this.setSidebarPosition('left') };
+        menuItems.push(togglePositionItem);
+      
+        const modeLabelMap = { 'icon': '💻图标', 'text': '🔤文字', 'mixed': '♻️混合' };
+        menuItems.push({ 
+          label: `显示标签 ${modeLabelMap[this.tabDisplayMode]} `, 
+          action: () => this.toggleTabDisplayMode() 
+        });
+        // 移动结束
+
+        // 始终添加分隔符和宽度选项 (用于调试)
+        menuItems.push({ isDivider: true });
+      
+        const rememberedWidth = this.settings.rememberedDialogWidth;
+        const isValidWidth = typeof rememberedWidth === 'number' && rememberedWidth > 0;
+        menuItems.push({
+          label: isValidWidth ? `恢复宽度 (${rememberedWidth})` : '恢复宽度 (未设置)',
+          isDisabled: !isValidWidth,
+          action: () => { if (isValidWidth) { sketchup.restoreDialogWidth(); } }
+        });
+        menuItems.push({ isDivider: true });
+        menuItems.push({
+          label: '记忆当前宽度',
+          action: () => sketchup.rememberDialogWidth()
+        });
+        menuItems.push({
+          label: '清除记忆宽度',
+          isDisabled: !isValidWidth, // 如果没有记住宽度，则禁用此按钮
+          action: () => {
+            // 只有在确实有宽度被记住时才调用后端清除方法
+            if (isValidWidth) {
+              sketchup.clearRememberedWidth();
+            }
+          }
+        });
+        // 始终尝试显示菜单
+        this.contextMenu.items = menuItems;
+        this.contextMenu.visible = true;
+      
+        // 保持 hidePopups() 注释掉，以防它干扰
+      },
+      // 当鼠标在主区域移动时，此方法会持续触发
+      handleBodyMouseMove(event) {
+        if (!this.isAutoHideEnabled) return;
+
+        const triggerZoneWidth = 20;
+        const clientX = event.clientX;
+        const windowWidth = window.innerWidth;
+
+        let shouldBeVisible = (this.sidebarPosition === 'left')
+          ? clientX < triggerZoneWidth
+          : clientX > (windowWidth - triggerZoneWidth);
+
+        if (shouldBeVisible) {
+          // 鼠标在触发区：准备显示
+          clearTimeout(this.sidebarHideTimeout); // 取消任何待隐藏的任务
+          // 如果侧边栏已显示，或已在计划显示中，则不做任何事
+          if (this.isSidebarVisible || this.sidebarShowTimeout) return;
+          
+          // 计划一个 200ms 后的显示任务
+          this.sidebarShowTimeout = setTimeout(() => {
+            this.isSidebarVisible = true;
+          }, 200);
+
+        } else {
+          // 鼠标不在触发区：准备隐藏
+          clearTimeout(this.sidebarShowTimeout); // 取消任何待显示的任务
+          this.sidebarShowTimeout = null;
+          // 如果侧边栏已隐藏，或已在计划隐藏中，则不做任何事
+          if (!this.isSidebarVisible || this.sidebarHideTimeout) return;
+          // 【关键】如果右键菜单是可见的，则不执行隐藏
+          if (this.contextMenu.visible) return;
+
+          // 计划一个 300ms 后的隐藏任务
+          this.sidebarHideTimeout = setTimeout(() => {
+            this.isSidebarVisible = false;
+            this.sidebarHideTimeout = null;
+          }, 300);
+        }
+      },
+      // 当鼠标离开整个主区域时，强制隐藏侧边栏
+      handleBodyMouseLeave() {
+        // 鼠标离开窗口：立即准备隐藏
+        clearTimeout(this.sidebarShowTimeout);
+        this.sidebarShowTimeout = null;
+        clearTimeout(this.sidebarHideTimeout);
+        
+        // 【关键】如果右键菜单是可见的，则不执行隐藏
+        if (this.isAutoHideEnabled && this.isSidebarVisible && !this.contextMenu.visible) {
+          this.isSidebarVisible = false;
+        }
+      },
+      
+      onAnimationEnd() {
+        this.isAnimating = false;
+      },
+      showTabContextMenu(event, tab) {
+        this.contextMenu.style = this.calculateMenuPosition(event);
+        let items = [
+          { label: '新建标签页', action: () => this.handleNewTab() },
+          { label: '重命名', action: () => this.handleRenameTab(tab) },
+        ];
+        if (tab.id !== 'default') {
+          items.push({ isDivider: true });
+          items.push({ label: '删除标签页', isDanger: true, action: () => this.handleDeleteTab(tab) });
+        }
+
+        this.contextMenu.items = items; 
+        this.contextMenu.visible = true;
+      },
+
+      // 新增：循环切换显示模式的方法
+      toggleTabDisplayMode() {
+        const modes = ['icon', 'mixed', 'text']; // 循环顺序
+        const currentIndex = modes.indexOf(this.tabDisplayMode);
+        this.tabDisplayMode = modes[(currentIndex + 1) % modes.length];
+        
+        // 改为使用专属的接口名称
+        sketchup.saveTabDisplayMode(this.tabDisplayMode);
+      },
+      showBoxContextMenu(event, box) {
+        const otherTabs = this.tabs.filter(t => t.id !== this.activeTabId);
+        
+        // 检测图片并生成 HTML
+        const moveToSubmenu = otherTabs.map(tab => {
+          let labelHtml = '';
+          if (tab.emoji && tab.emoji.startsWith('data:image')) {
+            // 如果是图片，生成 img 标签
+            labelHtml = `<img src="${tab.emoji}" style="width:20px; height:20px; vertical-align:middle; border-radius:3px; object-fit:cover;"> ${tab.name}`;
+          } else {
+            // 如果是 Emoji，保持原样
+            labelHtml = `${tab.emoji} ${tab.name}`;
+          }
+          
+          return { 
+            label: labelHtml, 
+            action: () => this.moveBox(box.id, this.activeTabId, tab.id) 
+          };
+        });
+        this.contextMenu.style = this.calculateMenuPosition(event);
+        let menuItems = [];
+
+        // (#) 根据实体类型，生成不同的菜单项
+        if (box.type === 'collection' || !box.type) {
+          // --- 插件集的菜单 ---
+          menuItems = [
+            { label: '添加工具栏', action: () => sketchup.openAddSystemToolbarDialog(box.id) },
+            { isDivider: true },
+          ];
+        } else {
+          // --- 沙箱的菜单 ---
+          menuItems = [
+            { label: '安装独立插件', action: () => sketchup.installPluginToSandbox(box.id) },
+            { isDivider: true },
+          ];
+        }
+        
+        // --- 通用菜单项 ---
+        if (moveToSubmenu.length > 0) {
+          menuItems.push({ label: '移动到', submenu: moveToSubmenu });
+        }
+        menuItems.push(
+          { label: '重命名', action: () => this.handleRenameBox(box) },
+          { label: '修改图标', action: () => this.setBoxIcon(box.id) },
+          { label: '管理...', action: () => sketchup.manageBox(box.id) },
+          { isDivider: true },
+          { label: '删除', isDanger: true, action: () => this.handleDeleteBox(box) }
+        );
+
+        this.contextMenu.items = menuItems.filter(item => item.show !== false); // 过滤掉不应显示的项
+        this.contextMenu.visible = true;
+      },
+      // 新增：命令图标的右键菜单
+      showIconContextMenu(event, icon, boxId) {
+        this.contextMenu.style = this.calculateMenuPosition(event);
+        let menuItems = [
+          { 
+            label: '重命名命令',
+            action: () => this.handleRenameIcon(icon, boxId) 
+          }
+        ];
+
+        // 如果已经是自定义名称，增加一个快捷恢复默认的选项
+        if (icon.is_custom_name) {
+          menuItems.push({ isDivider: true });
+          menuItems.push({
+            label: '恢复默认名称',
+            action: () => {
+              sketchup.setCustomCommandName({ unique_id: icon.unique_id, custom_name: '', box_id: boxId });
+              // 触发局部刷新以显示旧名字
+              this.$set(this.boxes[boxId], 'isLoading', true);
+              sketchup.requestBoxContent(boxId, true, true);
+            }
+          });
+        }
+
+        this.contextMenu.items = menuItems;
+        this.contextMenu.visible = true;
+      },
+
+      handleRenameIcon(icon, boxId) {
+        // 如果 tooltip 是兜底的提示，那么输入框留空比较好
+        const initialValue = icon.tooltip === '需重新检测信息' ? '' : icon.tooltip;
+
+        this.showModal({
+          title: '重命名命令',
+          message: '为该命令设置一个简短、易记的名称。<br><span style="font-size: 12px; color: var(--text-secondary);">留空并确认将恢复为插件的默认名称。</span>',
+          inputs: {
+            name: { value: initialValue, label: '自定义名称' }
+          },
+          onConfirm: (inputs) => {
+            const newName = inputs.name.value.trim();
+            sketchup.setCustomCommandName({
+              unique_id: icon.unique_id,
+              custom_name: newName,
+              box_id: boxId
+            });
+            
+            // 乐观更新UI：立即在前端更新名称和样式，提供极速响应体验
+            this.$set(icon, 'tooltip', newName || '恢复中...');
+            
+            // 触发局部刷新，确保前后端数据一致
+            this.$set(this.boxes[boxId], 'isLoading', true);
+            sketchup.requestBoxContent(boxId, true, true);
+          }
+        });
+      },
+      showEmptyAreaContextMenu(event) {
+        if (!this.activeTabId) return;
+        this.contextMenu.style = this.calculateMenuPosition(event);
+        
+        let items = [ 
+          { label: '新建工具集...', action: () => this.handleNewItem('collection') }
+        ];
+        
+        // 如果开启了沙箱模式，把“新建插件包”紧跟在“新建工具集”后面
+        if (this.settings.sandboxModeEnabled) {
+            items.push({ label: '新建插件包...', action: () => this.handleNewItem('sandbox') });
+        }
+        
+        // 永远在最底部固定显示分隔符和“安装本地插件”
+        items.push({ isDivider: true });
+        items.push({ label: '📥 安装插件...', action: () => this.triggerLocalInstall() });
+        
+        this.contextMenu.items = items;
+        this.contextMenu.visible = true;
+      },
+
+      triggerLocalInstall() {
+        if (window.sketchup && window.sketchup.trigger_local_install_ui) {
+          window.sketchup.trigger_local_install_ui();
+        }
+      },
+      
+      // (#) 新增一个统一处理函数来调用 Modal
+      handleNewItem(type) {
+        const title = type === 'collection' ? '新建工具集...' : '新建插件包...';
+        const defaultName = type === 'collection' ? '新的工具集' : '新的插件包';
+        this.showModal({
+          title: title,
+          inputs: { name: { value: defaultName } },
+          onConfirm: (inputs) => {
+            const name = inputs.name.value;
+            if (!name || name.trim() === '') return;
+            // (#) 根据类型调用不同的后端方法
+            if (type === 'collection') {
+              sketchup.createCollection({ name, tab_id: this.activeTabId });
+            } else {
+              sketchup.createSandbox({ name, tab_id: this.activeTabId });
+            }
+          }
+        });
+      },
+      handleSubmenuEnter(event, item) {
+        if (!item.submenu) { this.contextMenu.activeSubmenu = null; return; }
+        this.contextMenu.activeSubmenu = item.label;
+        const menuRect = event.currentTarget.closest('.context-menu').getBoundingClientRect();
+        this.contextMenu.submenuOnLeft = (menuRect.right + 120 > window.innerWidth);
+      },
+      calculateMenuPosition(event) {
+        // 将物理像素坐标除以缩放比例，转换回逻辑坐标
+        let left = event.clientX / this.uiScaleFactor;
+        let top = event.clientY / this.uiScaleFactor;
+      
+        // 边界检查现在也需要在逻辑坐标空间中进行
+        const logicalWindowWidth = window.innerWidth / this.uiScaleFactor;
+        const logicalWindowHeight = window.innerHeight / this.uiScaleFactor;
+      
+        // 假设菜单宽度约为 120px，高度约为 220px (在逻辑像素下)
+        if (left + 120 > logicalWindowWidth) {
+          left = logicalWindowWidth - 125;
+        }
+        if (top + 220 > logicalWindowHeight) {
+          top = logicalWindowHeight - 220;
+        }
+        return { top: `${top}px`, left: `${left}px` };
+      },
+      hidePopups() { 
+        this.isMenuVisible = false; 
+        this.contextMenu.visible = false; 
+        this.contextMenu.activeSubmenu = null;
+
+        // 新增逻辑
+        // 当右键菜单关闭后，如果启用了自动隐藏，则触发一次延迟隐藏检查
+        if (this.isAutoHideEnabled && this.isSidebarVisible) {
+            clearTimeout(this.sidebarHideTimeout); // 清除旧的计时
+            this.sidebarHideTimeout = setTimeout(() => {
+                this.isSidebarVisible = false;
+                this.sidebarHideTimeout = null;
+            }, 300); // 300ms 后隐藏
+        }
+      },
+      triggerDeepSearch() {
+        if (this.searchText.trim() === '') return;
+        this.isDeepSearching = true;
+        this.deepSearchResults = []; // 先清空旧结果
+        this.deepSearchTerm = this.searchText.trim().toLowerCase();
+        sketchup.performDeepSearch(this.searchText);
+      },
+      displayDeepSearchResults(results) {
+        this.isDeepSearching = false;
+        if (results) {
+          this.directHits = results.directHits || [];
+          this.indirectHits = (results.indirectHits || []).map(box => ({
+            ...box,
+            is_expanded: false,
+            content: { isLoading: false, toolbars: [] }
+          }));
+        }
+      },
+      toggleSearchResult(resultBox) {
+        resultBox.is_expanded = !resultBox.is_expanded;
+        // 如果是展开，并且尚未加载过内容，则去请求内容
+        if (resultBox.is_expanded && resultBox.content.toolbars.length === 0) {
+          resultBox.content.isLoading = true;
+          sketchup.requestBoxContent(resultBox.id);
+        }
+      },
+      
+      displayBoxContent(box_id, toolbars_data, expandAfterLoad) {
+        // --- 核心修正：现在会正确地从 indirectHits 中查找 ---
+        const resultBox = this.indirectHits.find(b => b.id === box_id);
+        
+        if (resultBox) {
+          // 高亮逻辑 (现在使用 deepSearchTerm)
+          const term = this.searchText.trim().toLowerCase();
+          if (term) {
+            toolbars_data.forEach(toolbar => {
+              toolbar.icons.forEach(icon => {
+                if (icon.tooltip.toLowerCase().includes(term)) {
+                  icon.is_highlighted = true;
+                  setTimeout(() => { this.$set(icon, 'is_highlighted', false); }, 2000);
+                }
+              });
+            });
+          }
+          // 排序和更新逻辑
+          const manifest_order = resultBox.toolbar_order || [];
+          const sorted_toolbars = [...toolbars_data].sort((a, b) => {
+            const index_a = manifest_order.indexOf(a.name); const index_b = manifest_order.indexOf(b.name);
+            if (index_a === -1) return 1; if (index_b === -1) return -1; return index_a - index_b;
+          });
+          resultBox.content.toolbars = sorted_toolbars;
+          resultBox.content.isLoading = false;
+        }
+
+        const mainBox = this.boxes[box_id];
+        if (mainBox) {
+          const manifest_order = mainBox.toolbar_order || [];
+          const sorted_toolbars = [...toolbars_data].sort((a, b) => {
+            const index_a = manifest_order.indexOf(a.name); const index_b = manifest_order.indexOf(b.name);
+            if (index_a === -1) return 1; if (index_b === -1) return -1; return index_a - index_b;
+          });
+          this.$set(mainBox, 'toolbars', sorted_toolbars);
+          this.$set(mainBox, 'isLoading', false);
+          if (expandAfterLoad) {
+            this.$set(mainBox, 'is_expanded', true);
+          }
+        }
+      },
+      imgError(event) { event.target.style.display = 'none'; },
+      toggleBox(box) {
+        box.is_expanded = !box.is_expanded;
+        if (box.is_expanded && (!box.toolbars || box.toolbars.length === 0) && !box.isLoading) {
+          this.$set(box, 'isLoading', true); sketchup.requestBoxContent(box.id, false);
+        }
+      },
+      executeCommand(id) { sketchup.executeCommand(id); },
+      setBoxIcon(id) { sketchup.setBoxIcon(id); },
+      moveBox(boxId, sourceTabId, destTabId) { sketchup.moveBoxToTab({ box_id: boxId, source_tab_id: sourceTabId, dest_tab_id: destTabId }); this.hidePopups(); },
+      showModal(config) {
+        this.modal = { 
+          visible: true, 
+          title: config.title || '', 
+          message: config.message || '', 
+          inputs: JSON.parse(JSON.stringify(config.inputs || {})), 
+          confirmText: config.confirmText || '确认', 
+          cancelText: config.cancelText || '取消', 
+          confirmClass: config.confirmClass || 'primary', 
+          onConfirm: config.onConfirm || null,
+          customActions: config.customActions || null // <--- 新增这一行
+        };
+        this.$nextTick(() => { if (this.$refs.modalInputName) { this.$refs.modalInputName.focus(); } });
+      },
+      handleModalConfirm() { if (this.modal.onConfirm) { this.modal.onConfirm(this.modal.inputs); } this.modal.visible = false; },
+      handleModalCancel() { this.modal.visible = false; },
+      handleNewTab() { this.showModal({ title: '新建标签页', inputs: { name: { value: '我的工具' }, emoji: { value: '🚀' } }, onConfirm: (inputs) => { const name = inputs.name.value; const emoji = inputs.emoji.value; if (!name || name.trim() === '') return; sketchup.createTab({ name, emoji }); } }); },
+      handleRenameTab(tab) { this.showModal({ title: '重命名标签页', inputs: { name: { value: tab.name }, emoji: { value: tab.emoji } }, onConfirm: (inputs) => { const newName = inputs.name.value; const newEmoji = inputs.emoji.value; if (!newName || newName.trim() === '') return; sketchup.renameTab({ id: tab.id, newName, newEmoji }); } }); },
+      handleDeleteTab(tab) {
+        // 构造带图标的 title HTML
+        const titleHtml = `删除标签页`;
+        // 构造带图标的 message HTML
+        const messageHtml = `删除 [ <span style="font-size: 14px; vertical-align: middle;">${tab.emoji || '📁'}</span> <strong>${tab.name}</strong> ] 后如何处理其内容？`;
+
+        this.showModal({
+          title: titleHtml, // <-- 使用构造好的 HTML title
+          message: messageHtml, // <-- 使用构造好的 HTML message
+          confirmText: '',
+          cancelText: '',
+          customActions: [
+            {
+              label: '移动到 [ 默认 ]',
+              icon: '➡️',
+              action: () => { sketchup.deleteTab(tab.id); this.modal.visible = false; }
+            },
+            {
+              label: '删除全部内容',
+              icon: '🗑️',
+              action: () => { sketchup.deleteTabAndContents(tab.id); this.modal.visible = false; }
+            }
+          ]
+        });
+      },
+      getBoxTitle(fullName) {
+          if (fullName && fullName.includes('##')) {
+              return fullName.split('##')[0].trim();
+          }
+          return fullName || '';
+      },
+      getBoxSubtitle(fullName) {
+          if (fullName && fullName.includes('##')) {
+              const parts = fullName.split('##');
+              return parts.length > 1 && parts[1].trim() !== '' ? parts[1].trim() : null;
+          }
+          return null;
+      },
+      handleRenameBox(box) {
+        this.showModal({
+          title: '重命名',
+          inputs: {
+            name: { value: box.name, label: '名称' },
+            subtitle: { value: box.subtitle || '', label: '修改说明文字' } // <-- 添加 subtitle 输入
+          },
+          onConfirm: (inputs) => {
+            const newName = inputs.name.value.trim(); // 主标题不能为空
+            const newSubtitle = inputs.subtitle.value.trim(); // 副标题可以为空
+            if (!newName) return;
+            sketchup.renameBox({
+              id: box.id,
+              newName: newName,
+              newSubtitle: newSubtitle // <-- 发送 newSubtitle
+            });
+          }
+        });
+      },
+      handleDeleteBox(box) {
+        // 构造带图标的 message HTML
+        const iconHtml = `<img src="${box.custom_icon || this.defaultBoxIconUri}" style="width: 20px; height: 20px; vertical-align: middle; margin-right: 1px; margin-bottom: 3px; border-radius: 4px;">`;
+        const messageHtml = `确定要删除<strong>${iconHtml}${box.name}</strong> 吗？此操作不可撤销。`;
+
+        this.showModal({
+          title: '删除',
+          message: messageHtml, // <-- 使用构造好的 HTML
+          confirmText: '删除',
+          confirmClass: 'danger',
+          onConfirm: () => { sketchup.deleteBox(box.id); }
+        });
+      },
+      openInstalledPlugins() {
+        sketchup.openInstalledPlugins();
+        this.hidePopups();
+      },
+      onTabDragEnd() { sketchup.saveTabOrder(this.tabs.map(t => t.id)); },
+      onBoxDragEnd() { 
+        if (this.activeTabId) {
+          sketchup.saveBoxOrder({ tab_id: this.activeTabId, box_ids: this.activeBoxes.map(b => b.id) });
+        }
+      },
+      onToolbarDragEnd(box) { 
+        // 1. 获取当前可见的（拖拽后的）工具栏顺序
+        const visibleOrder = box.toolbars.map(t => t.name);
+        
+        // 2. 获取这个工具集最原始的完整顺序清单
+        const originalOrder = box.toolbar_order || [];
+        
+        // 3. 找出那些由于离线/不存在而没被渲染出来的隐藏工具栏
+        const missingItems = originalOrder.filter(name => !visibleOrder.includes(name));
+        
+        // 4. 将隐藏的工具栏安静地拼接到新顺序的最后面，防止数据丢失！
+        const finalOrder = [...visibleOrder, ...missingItems];
+        
+        // 5. 保存到数据库，并同步更新前端缓存，以免连续拖拽时漏算
+        sketchup.saveToolbarOrder({ box_id: box.id, toolbar_names: finalOrder }); 
+        this.$set(box, 'toolbar_order', finalOrder);
+      },
+      toggleSearch() {
+        this.isSearchExpanded = !this.isSearchExpanded;
+        if (this.isSearchExpanded) {
+          // 新增
+          // 在程序化聚焦之前，设置旗标，告诉下一次 focus 事件忽略显示历史记录
+          this.ignoreNextFocus = true;
+          
+          setTimeout(() => {
+            this.$refs.searchInput.focus();
+          }, 50);
+        } else {
+          this.searchText = '';
+        }
+      },
+      // 辅助方法：设置全局拖拽提示（铺满全屏）
+      setGlobalDragStyle() {
+        this.dragTargetStyle = {
+          top: '0px', left: '0px',
+          width: '100%', height: '100%'
+        };
+        this.dragOverlayText = '将插件安装到 SketchUp';
+      },
+
+      // 1. 当文件首次拖入【整个窗口】时触发
+      handleDragEnterWindow(event) {
+        const isInternalMove = event.dataTransfer.effectAllowed === 'move';
+        if (!isInternalMove && event.dataTransfer.types.includes('Files')) {
+          this.isDraggingFile = true; 
+          this.setGlobalDragStyle(); // 默认就是全屏全局直装
+        }
+      },
+      
+      // 2. 当文件拖出【整个窗口】时触发
+      handleDragLeaveWindow(event) {
+        if (event.relatedTarget === null) {
+          this.isDraggingFile = false; 
+        }
+      },
+
+      // 3. 核心：当鼠标进入【卡片/列表区域】时动态判断
+      handleDragEnterTarget(event, box) {
+        if (!this.isDraggingFile) {
+          const isInternalMove = event.dataTransfer.effectAllowed === 'move';
+          if (!isInternalMove && event.dataTransfer.types.includes('Files')) {
+            this.isDraggingFile = true; 
+          } else {
+            return; 
+          }
+        }
+      
+        // 如果鼠标精确悬停在沙箱上，则只高亮沙箱
+        if (box && box.type === 'sandbox') {
+          let rect = event.currentTarget.getBoundingClientRect();
+          this.dragTargetStyle = {
+            top: `${rect.top}px`, left: `${rect.left}px`,
+            width: `${rect.width}px`, height: `${rect.height}px`
+          };
+          this.dragOverlayText = `安装到 “${box.name}”`;
+        } else {
+          // 悬停在工具集、空白处，统统视为“全局直装”，切回全屏高亮
+          this.setGlobalDragStyle();
+        }
+      },
+
+      // 4. 当鼠标进入【非卡片区域】（如顶部 Header、左侧标签栏）
+      handleDragEnterNonTarget() {
+        if (this.isDraggingFile) {
+          // 只要在窗口内，哪怕鼠标放在标题栏上，松手也是直装！不再隐藏提示！
+          this.setGlobalDragStyle();
+        }
+      },
+      
+      handleDropOnBox(event, box) {
+        this.isDraggingFile = false;
+        if (!event.dataTransfer.types.includes('Files') || event.dataTransfer.files.length === 0) return;
+
+        const file = event.dataTransfer.files[0];
+
+        if (file && file.name && file.name.toLowerCase().endsWith('.rbz')) {
+          this.readFileAsBase64AndCall(file, (base64) => {
+            if (box.type === 'sandbox') {
+              // 拖到沙箱上 -> 沙箱安装
+              box.isLoading = true; 
+              sketchup.dropOnSandbox({ sandbox_id: box.id, rbz_base64: base64, original_filename: file.name });
+            } else {
+              // 拖到工具集上 -> 视为空白处，直接全局直装
+              sketchup.dropAction_installDirect({ rbz_base64: base64, original_filename: file.name });
+            }
+          });
+        }
+      },
+      
+      handleDropOnEmptyArea(event) {
+        this.isDraggingFile = false;
+        if (!event.dataTransfer.types.includes('Files') || event.dataTransfer.files.length === 0) return;
+        
+        const file = event.dataTransfer.files[0];
+        if (file && file.name.toLowerCase().endsWith('.rbz')) {
+          // 拖到空白处 -> 瞬间全局直装
+          this.readFileAsBase64AndCall(file, (base64) => {
+            sketchup.dropAction_installDirect({ rbz_base64: base64, original_filename: file.name });
+          });
+        }
+      },
+      handleDropWindow() {
+          this.isDraggingFile = false;
+      },
+      // 新增一个辅助方法，用于读取文件并执行回调
+      readFileAsBase64AndCall(file, callback) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          callback(e.target.result);
+        };
+        reader.onerror = (error) => {
+          this.showModal({ title: '文件读取失败', message: '读取文件时发生错误: ' + error, confirmText: '关闭', cancelText: null, confirmClass: 'danger' });
+        };
+        reader.readAsDataURL(file);
+      },
+      openAboutDialog() {
+        sketchup.open_about_dialog();
+        this.hidePopups(); // 关闭可能打开的主菜单
+      },
+      showAboutModal(data) {
+        if (data) {
+          this.version = data.version;
+          this.author = data.author;
+          this.websiteUrl = data.websiteUrl;
+          this.pluginName = data.pluginName;
+          this.editionLabel = data.editionLabel || '';
+          this.engName = data.engName;
+          this.licenseName = data.licenseName || '';
+          this.aboutDescription = data.description || '';
+          this.aboutIconDataUri = data.iconDataUri;
+        }
+        this.isAboutModalVisible = true;
+      },
+      openLink(url) {
+        if (url) {
+          sketchup.open_url(url);
+        }
+      }
+    },
+    mounted() {
+      sketchup.onDialogReady();
+      this.loadMainSearchHistory();
+      document.addEventListener('click', (e) => { if (!this.$el.contains(e.target)) { this.hidePopups(); } });
+      window.addEventListener('keydown', (e) => {
+        // 检查按下的键是否是 'Escape'
+        if (e.key === 'Escape') {
+          // 如果搜索框是展开的，就收起它
+          if (this.isSearchExpanded) {
+            this.isSearchExpanded = false;
+          }
+          // 无论如何，都清空搜索内容
+          this.searchText = '';
+        }
+      });
+      // 新增 ResizeObserver 逻辑
+      // 获取要观察的元素，例如整个 #app 容器
+      const elementToObserve = this.$el;
+
+      // 设置初始高度
+      this.currentDialogHeight = elementToObserve.clientHeight;
+
+      // 创建 ResizeObserver 实例
+      this.resizeObserver = new ResizeObserver(entries => {
+        for (let entry of entries) {
+          // 更新 currentDialogHeight 为观察到的元素内容区域的高度
+          this.currentDialogHeight = entry.contentRect.height;
+        }
+      });
+
+      // 开始观察元素尺寸变化
+      this.resizeObserver.observe(elementToObserve);
+    },
+    beforeDestroy() {
+      // 新增/修改：确保移除监听器
+      window.removeEventListener('keydown', (e) => { /* ... */ }); // 确保移除正确的监听器
+      document.removeEventListener('click', (e) => { /* ... */ }); // 确保移除正确的监听器
+    
+      // 停止观察并清理 ResizeObserver 实例
+      if (this.resizeObserver) {
+        this.resizeObserver.disconnect();
+        this.resizeObserver = null;
+      }
+    },
+    computed: {
+
+      mainBodyClasses() {
+        return {
+          'autohide-enabled': this.isAutoHideEnabled,
+          'initializing': !this.isInitialized,
+          'sidebar-left': this.sidebarPosition === 'left',
+          'sidebar-right': this.sidebarPosition === 'right'
+        };
+      },
+      themeToggleText() { return this.isDarkMode ? '切换到浅色模式' : '切换到深色模式'; },
+      autoHideButtonTitle() { return this.isAutoHideEnabled ? '固定标签栏' : '自动隐藏标签栏'; },
+      activeBoxes: { 
+        get() {
+          // 移除旧的筛选逻辑，只负责原始数据显示
+          if (!this.activeTabId || !this.tabs.length) return [];
+          const activeTab = this.tabs.find(t => t.id === this.activeTabId); 
+          if (!activeTab || !activeTab.box_ids) return []; 
+          return activeTab.box_ids.map(id => this.boxes[id]).filter(Boolean); 
+        }, 
+        set(newOrder) {
+          if (!this.activeTabId) return;
+          const activeTab = this.tabs.find(t => t.id === this.activeTabId); 
+          if (!activeTab) return; 
+          
+          // 拖拽排序时，我们只更新未被筛选掉的项目的顺序
+          const originalIds = activeTab.box_ids;
+          const newIds = newOrder.map(b => b.id);
+          const untouchedIds = originalIds.filter(id => !newIds.includes(id));
+          
+          // 这是一个简单的合并策略：将新顺序和未动过的部分合并
+          // 注意：更复杂的拖拽筛选后排序可能需要更精细的算法，但这个能满足基本需求
+          this.$set(activeTab, 'box_ids', [...newIds, ...untouchedIds].filter((v, i, a) => a.indexOf(v) === i));
+        } 
+      },
+      searchContainerStyle() {
+        // 恢复固定宽度 42px，不再随 tabDisplayMode 变化
+        const sidebarWidth = 42; 
+        const padding = 15;      
+        const offset = `${sidebarWidth + padding}px`;
+
+        // 只有当侧边栏是固定显示时，才需要偏移
+        if (!this.isAutoHideEnabled) {
+          if (this.sidebarPosition === 'left') {
+            return { left: offset };
+          } else {
+            return { right: offset };
+          }
+        }
+        return {};
+      },
+      getTabName() {
+        return (boxId) => {
+          const tab = this.tabs.find(t => t.box_ids.includes(boxId));
+          return tab ? tab.name : '未知标签页';
+        };
+      },
+      showSearchButton() {
+        // 设置一个阈值，例如 100 像素 (逻辑像素)
+        const heightThreshold = 100;
+        // currentDialogHeight 是物理像素，需要转换为逻辑像素比较
+        const logicalHeight = this.currentDialogHeight / this.uiScaleFactor;
+        return logicalHeight > heightThreshold;
+      }
+    }
+  });
+</script>
+
+</body>
+</html>

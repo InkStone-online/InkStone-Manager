@@ -1,0 +1,50 @@
+name: Build and Release RBZ
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name (e.g. v0.6.0)'
+        required: true
+        default: 'v0.6.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-rbz:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine version tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "rbz_name=InkStone_Manager_${TAG}.rbz" >> "$GITHUB_OUTPUT"
+
+      - name: Package RBZ from src/
+        run: |
+          mkdir -p dist
+          cd src
+          zip -r "../dist/${{ steps.meta.outputs.rbz_name }}" InkStone_Manager.rb InkStone_Manager \
+            -x "**/.DS_Store" "**/Thumbs.db"
+          cd ..
+          ls -lh "dist/${{ steps.meta.outputs.rbz_name }}"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: InkStone 青砚集开源版 ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          files: dist/${{ steps.meta.outputs.rbz_name }}

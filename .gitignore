@@ -1,0 +1,18 @@
+# Build artifacts
+dist/
+*.rbz
+*.zip
+
+# Local dev / OS junk
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.tmp
+z.inkstone_tags.json
+
+# SQLite local runtime files (if ever placed here during testing)
+*.db
+*.db-journal
+*.db-wal
+*.db-shm

@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <title>设置</title>
+  <script src="js/vue.min.js"></script>
+  <style>
+    :root { --bg-main: #f4f5f7; --bg-content: #ffffff; --border-color: #e0e0e0; --text-primary: #333333; --text-secondary: #777777; --accent-color: #0078d4; --hover-bg: #f0f0f0; --danger-color: #d9534f; }
+    :root.dark { --bg-main: #252525; --bg-content: #3c3c3c; --border-color: #4a4a4a; --text-primary: #e0e0e0; --text-secondary: #9e9e9e; --accent-color: #449dff; --hover-bg: #505050; --danger-color: #ff6666; }
+    html, body { font-family: "Noto Sans SC", sans-serif, "PingFang SC", "Microsoft YaHei"; margin: 0; background-color: var(--bg-main); color: var(--text-primary); -webkit-user-select: none; user-select: none; height: 100vh; overflow: hidden;}
+    
+    /* --- 新增/修改的样式 --- */
+    #app { display: flex; flex-direction: column; height: 100%; }
+    .header {
+      padding: 14px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background-color: var(--bg-content);
+      border-bottom: 1px solid var(--border-color);
+      flex-shrink: 0;
+    }
+    .header h4 {
+      margin: 0;
+      font-weight: bold;
+      font-size: 16px;
+      cursor: default;
+    }
+    .header h4 span{
+      color: var(--accent-color);
+    }
+    .header-title {
+      font-size: 15px;
+      color: var(--text-secondary);
+    }
+    .content-area {
+        padding: 20px;
+        overflow-y: auto;
+        height: 100%;
+    }
+    /* --- 原有样式 (基本不变) --- */
+    .section { margin-bottom: 25px; }
+    .section-title { font-size: 16px; font-weight: 600; margin: 0 0 12px 0; padding-bottom: 8px; border-bottom: 1px solid var(--border-color); }
+    .setting-item { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+    .setting-label { display: flex; flex-direction: column; }
+    .setting-label .title { font-weight: 500; }
+    .setting-label .description { font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
+    .radio-group label { margin-right: 15px; cursor: pointer; }
+    .custom-select { padding: 6px 10px; border-radius: 5px; border: 1px solid var(--border-color); background-color: var(--bg-content); color: var(--text-primary); font-size: 14px; }
+    .custom-switch { position: relative; display: inline-block; width: 40px; height: 22px; flex-shrink: 0; }
+    .custom-switch input { opacity: 0; width: 0; height: 0; }
+    .custom-switch .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #ccc; border-radius: 22px; transition: .4s; }
+    .dark .custom-switch .slider { background-color: #555; }
+    .custom-switch .slider:before { position: absolute; content: ""; height: 16px; width: 16px; left: 3px; bottom: 3px; background-color: white; border-radius: 50%; transition: .4s; }
+    .custom-switch input:checked + .slider { background-color: var(--accent-color); }
+    .custom-switch input:checked + .slider:before { transform: translateX(18px); }
+    .path-display { display: flex; align-items: center; background-color: var(--bg-main); padding: 8px; border-radius: 5px; margin-bottom: 10px; }
+    .path-display code { flex-grow: 1; word-break: break-all; font-size: 12px; }
+    .path-actions { display: flex; flex-wrap: wrap; gap: 10px; } /* 新增 flex-wrap */
+    .btn-secondary { font-size: 12px; padding: 5px 10px; background-color: var(--bg-content); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 4px; cursor: pointer; }
+    .btn-secondary:hover { background-color: var(--hover-bg); }
+    .modal-btn.option span strong {
+        display: block; /* 让主标题单独占一行 */
+        font-size: 14px;
+        margin-bottom: 2px;
+    }
+    .modal-btn.option span small {
+        font-weight: normal;
+        opacity: 0.8;
+        font-size: 11px;
+        line-height: 1.3;
+    }
+    .modal-btn.option .icon {
+      font-size: 24px;
+      align-self: flex-start; /* 让图标与主标题顶部对齐 */
+      margin-top: 2px;
+    }
+    .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: var(--bg-overlay, rgba(0,0,0,0.4)); display: flex; align-items: center; justify-content: center; z-index: 5000; }
+    .modal-content { background-color: var(--bg-content); color: var(--text-primary); padding: 25px; border-radius: 8px; width: 90%; max-width: 400px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
+    .modal-header { font-size: 18px; font-weight: 600; margin-bottom: 15px; }
+    .modal-body p { margin: 0 0 20px 0; line-height: 1.6; color: var(--text-secondary); }
+    .modal-body .form-group { margin-bottom: 12px; }
+    .modal-body label { display: block; margin-bottom: 5px; font-size: 13px; font-weight: 500; }
+    .modal-body input[type="text"] { width: 100%; padding: 10px; box-sizing: border-box; border-radius: 5px; border: 1px solid var(--border-color); background-color: var(--bg-main); color: var(--text-primary); font-size: 14px; }
+    .modal-footer { margin-top: 25px; display: flex; justify-content: flex-end; gap: 10px; }
+    .modal-btn { padding: 8px 18px; border-radius: 5px; border: 1px solid var(--border-color); cursor: pointer; font-weight: 500; }
+    .modal-btn.primary { background-color: var(--accent-color); color: white; border-color: var(--accent-color); }
+    .modal-btn.danger { background-color: var(--danger-color); color: white; border-color: var(--danger-color); }
+    .modal-footer.option-buttons { flex-direction: column; gap: 12px; }
+    .modal-btn.option { width: 100%; text-align: left; display: flex; align-items: center; gap: 12px; padding: 12px; font-size: 14px; background-color: var(--bg-main); }
+    :root.dark .modal-btn.option { color: var(--text-primary); }
+    .modal-btn.option:hover { border-color: var(--accent-color); background-color: var(--hover-bg); }
+    .modal-btn.option .icon { font-size: 24px; align-self: flex-start; margin-top: 2px; }
+    .modal-btn.option span strong { display: block; font-size: 14px; margin-bottom: 2px; }
+    .modal-btn.option span small { font-weight: normal; opacity: 0.8; font-size: 11px; line-height: 1.3; }
+  </style>
+</head>
+<body>
+<div id="app" @contextmenu.prevent>
+  <div class="header">
+    <h4 style="cursor: default;">ink<span>Stone</span></h4>
+    <span class="header-title">选项设置</span>
+  </div>
+  <div class="content-area">
+    <div class="section">
+      <h3 class="section-title">外观布局</h3>
+      <div class="setting-item">
+        <div class="setting-label">
+          <span class="title">主题</span>
+        </div>
+        <div class="radio-group">
+          <label><input type="radio" name="theme" value="light" v-model="themeSelection" @change="saveSetting('darkMode', false)"> 浅色</label>
+          <label><input type="radio" name="theme" value="dark" v-model="themeSelection" @change="saveSetting('darkMode', true)"> 深色</label>
+        </div>
+      </div>
+      <div class="setting-item">
+        <div class="setting-label">
+          <span class="title">界面缩放</span>
+        </div>
+        <select class="custom-select" v-model="settings.uiScale" @change="saveSetting('uiScale', $event.target.value)">
+          <option v-for="scale in scaleOptions" :key="scale" :value="scale">{{ scale }}</option>
+        </select>
+      </div>
+      <div class="setting-item">
+        <div class="setting-label">
+          <span class="title">侧边栏位置</span>
+        </div>
+        <div class="radio-group">
+          <label><input type="radio" name="sidebarPos" value="left" v-model="settings.sidebarPosition" @change="saveSetting('sidebarPosition', 'left')"> 左侧</label>
+          <label><input type="radio" name="sidebarPos" value="right" v-model="settings.sidebarPosition" @change="saveSetting('sidebarPosition', 'right')"> 右侧</label>
+        </div>
+      </div>
+      <div class="setting-item">
+        <div class="setting-label">
+          <span class="title">自动隐藏侧边栏</span>
+        </div>
+        <label class="custom-switch">
+          <input type="checkbox" v-model="settings.sidebarAutoHide" @change="saveSetting('sidebarAutoHide', $event.target.checked)">
+          <span class="slider"></span>
+        </label>
+      </div>
+    </div>
+
+    <div class="section">
+      <h3 class="section-title">数据检查</h3>
+
+      <!-- 新增：自动检测容量开关 -->
+      <div class="setting-item" style="margin-bottom: 20px;">
+        <div class="setting-label">
+          <span class="title">自动检测插件容量</span>
+          <span class="description">开启后,首次进入插件视图时,会自动计算所有插件的容量,这会导致首次进入变慢.</span>
+        </div>
+        <label class="custom-switch">
+          <input type="checkbox" v-model="settings.autoDetectSize" @change="saveSetting('autoDetectSize', $event.target.checked)">
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <!-- 新增：自动检测工具栏收纳开关 -->
+      <div class="setting-item" style="margin-bottom: 20px;">
+        <div class="setting-label">
+          <span class="title">自动检测工具栏收纳</span>
+          <span class="description">开启后,首次进入插件视图时,会自动全局检测工具栏的归属与收纳关系.</span>
+        </div>
+        <label class="custom-switch">
+          <input type="checkbox" v-model="settings.autoDetectUsage" @change="saveSetting('autoDetectUsage', $event.target.checked)">
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="path-actions">
+        <button class="btn-secondary" 
+                @click="detectAllPlugins" 
+                title="扫描 Plugins 目录下的所有插件, 更新其元数据. 已有的数据不会被覆盖. 需要重启 SketchUp.">
+          检测所有插件信息
+        </button>
+
+        <button class="btn-secondary" 
+                @click="cleanReferences" 
+                style="background-color: var(--danger-color); color: #ffffff; border-color: var(--danger-color);"
+                title="恢复所有被禁用的插件为 .rb 状态, 并移除所有工具集中的快捷方式引用. 此操作不可撤销.">
+          清理引用与状态...
+        </button>
+      </div>
+    </div>
+
+    <div class="section">
+      <h3 class="section-title">插件目录</h3>
+      <div class="path-display">
+        <code>{{ settings.plugins_path }}</code>
+      </div>
+      <div class="path-actions">
+        <button class="btn-secondary" @click="openPluginsFolder">打开插件目录</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <h3 class="section-title">功能</h3>
+
+      <div class="setting-item">
+        <div class="setting-label">
+          <span class="title">主界面显示图标名称</span></span>
+          <span class="description">在主界面工具图标下方显示其名称，便于识别。</span>
+        </div>
+        <label class="custom-switch">
+          <input type="checkbox" v-model="settings.showIconLabels" @change="saveSetting('showIconLabels', $event.target.checked)">
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <!-- 新增：自动展开首个工具集开关 -->
+      <div class="setting-item">
+        <div class="setting-label">
+          <span class="title">自动展开首个工具集</span>
+          <span class="description">开启后，切换标签页时，其内部第一个工具集会自动展开。</span>
+        </div>
+        <label class="custom-switch">
+          <input type="checkbox" v-model="settings.autoExpandFirstBox" @change="saveSetting('autoExpandFirstBox', $event.target.checked)">
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="setting-item">
+        <div class="setting-label">
+          <span class="title">启用插件包创建功能  <span class="description">  (实验功能)</span></span>
+          <span class="description">允许创建独立的沙箱环境，用于隔离和测试插件。关闭此功能不影响已创建的插件包使用。</span>
+        </div>
+        <label class="custom-switch">
+          <input type="checkbox" v-model="settings.sandboxModeEnabled" @change="saveSetting('sandboxModeEnabled', $event.target.checked)">
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="setting-item">
+        <div class="setting-label">
+          <span class="title">对外提供本地 API 接口</span>
+          <span class="description">默认关闭。开启后允许本机其他兼容扩展读取已纳管插件信息并按需热启动插件。</span>
+        </div>
+        <label class="custom-switch">
+          <input type="checkbox" v-model="settings.externalApiEnabled" @change="saveSetting('externalApiEnabled', $event.target.checked)">
+          <span class="slider"></span>
+        </label>
+      </div>
+
+    </div>
+  </div>
+
+  <div v-if="modal.visible" class="modal-overlay" @click.self="handleModalCancel">
+    <div class="modal-content" @click.stop>
+      <div class="modal-header">{{ modal.title }}</div>
+      <div class="modal-body">
+        <p v-if="modal.message" v-html="modal.message"></p>
+          <div v-for="(input, key) in modal.inputs" :key="key" class="form-group" style="margin-bottom: 12px;">
+          <!-- 文本输入框 -->
+          <template v-if="input.type === 'text'">
+            <!-- 加上 margin-top 让它和上面的复选框稍微拉开一点距离 -->
+            <label :for="'modalInput_' + key" style="margin-top: 10px;">{{ input.label }}</label>
+            <input type="text" :id="'modalInput_' + key" v-model="input.value" :placeholder="input.placeholder" @keyup.enter="handleModalConfirm">
+          </template>
+          <!-- 拨钮复选框 -->
+          <template v-if="input.type === 'checkbox'">
+            <label class="custom-switch" style="display: flex; align-items: center; width: auto; gap: 10px; cursor: pointer;">
+              <div style="position: relative; width: 40px; height: 22px; flex-shrink: 0;">
+                <input type="checkbox" v-model="input.value">
+                <span class="slider"></span>
+              </div>
+              <span style="font-size: 13px; font-weight: 500;">{{ input.label }}</span>
+            </label>
+          </template>
+        </div>
+      </div>
+      <div class="modal-footer" :class="{ 'option-buttons': modal.customActions }">
+        <template v-if="modal.customActions">
+          <button v-for="(action, index) in modal.customActions" :key="index" class="modal-btn option" @click="action.action">
+            <span class="icon" v-if="action.icon">{{ action.icon }}</span>
+            <span v-html="action.label"></span>
+          </button>
+        </template>
+        <template v-else>
+          <button v-if="modal.cancelText" class="modal-btn secondary" @click="handleModalCancel">{{ modal.cancelText }}</button>
+          <button v-if="modal.confirmText" class="modal-btn" :class="modal.confirmClass" @click="handleModalConfirm">{{ modal.confirmText }}</button>
+        </template>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  if (typeof sketchup === 'undefined') { sketchup = new Proxy({}, { get: () => () => console.log('SKETCHUP CALL') }); }
+  const app = new Vue({
+    el: '#app',
+    data: {
+      modal: { visible: false, title: '', message: '', inputs: {}, confirmText: '确认', cancelText: '取消', confirmClass: 'primary', onConfirm: null, customActions: null },
+      themeSelection: 'light',
+      platform: 'windows',
+      settings: {
+        plugins_path: '',
+        darkMode: false,
+        uiScale: '100%',
+        sidebarPosition: 'left',
+        sidebarAutoHide: false,
+        sandboxModeEnabled: false,
+        autoDetectSize: false,
+        autoDetectUsage: false,
+        autoExpandFirstBox: false,
+        externalApiEnabled: false
+      },
+      scaleOptions: ['70%', '80%', '90%', '100%', '110%', '120%', '130%', '140%', '150%']
+    },
+    methods: {
+      showModal(config) {
+        this.modal = {
+          visible: true,
+          title: config.title || '',
+          message: config.message || '',
+          inputs: JSON.parse(JSON.stringify(config.inputs || {})),
+          confirmText: config.confirmText || '确认',
+          cancelText: config.cancelText || '取消',
+          confirmClass: config.confirmClass || 'primary',
+          onConfirm: config.onConfirm || null,
+          customActions: config.customActions || null
+        };
+      },
+      handleModalConfirm() {
+        if (this.modal.onConfirm) { this.modal.onConfirm(this.modal.inputs); }
+        this.modal.visible = false;
+      },
+      handleModalCancel() {
+        this.modal.visible = false;
+      },
+      loadInitialData(data) {
+        this.settings = data.settings || this.settings;
+        this.platform = data.platform || 'windows'; // 接收 Ruby 传来的平台标识
+        this.themeSelection = this.settings.darkMode ? 'dark' : 'light';
+        document.documentElement.classList.toggle('dark', this.settings.darkMode);
+      },
+      saveSetting(key, value) {
+        this.settings[key] = value;
+        sketchup.saveSetting({ key: key, value: value });
+        if (key === 'darkMode') {
+            this.themeSelection = value ? 'dark' : 'light';
+            document.documentElement.classList.toggle('dark', value);
+        }
+      },
+      cleanReferences() {
+        this.showModal({
+          title: '清理引用与禁用状态',
+          message: '<strong>警告：</strong>此操作将执行以下任务：<br><br><ul><li>启用所有当前被禁用的插件 (恢复 .rb 文件名)。</li><li>移除所有插件集中的快捷方式引用。</li><li>清空插件的禁用缓存信息。</li></ul><br>此操作主要用于在卸载本插件前，恢复SketchUp的原始插件环境。该过程不可撤销，您确定要继续吗？',
+          confirmText: '确认清理',
+          onConfirm: () => {
+            sketchup.executeCleanReferences();
+          }
+        });
+      },
+      // 新增
+      detectAllPlugins() {
+        sketchup.scheduleAllPluginsForDetection();
+      },
+      openPluginsFolder() {
+        sketchup.open_plugins_root_folder();
+      }
+    },
+    mounted() {
+      sketchup.onSettingsDialogReady();
+    }
+  });
+</script>
+</body>
+</html>
